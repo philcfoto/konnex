@@ -31,6 +31,36 @@ jobs:
       - run: npx cdk synth --quiet -c version=${{ github.sha }}
         working-directory: infra
 
+  database:
+    name: Migrations, seed and data checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: konnex
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/konnex
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: seed/requirements-dev.txt
+      - run: pip install -r seed/requirements-dev.txt
+      - name: Generator tests
+        run: python -m pytest -q seed/tests
+      # The phase 1 gate: the whole dataset rebuilds from nothing in one
+      # command, and every data check passes.
+      - name: Rebuild database from scratch
+        run: scripts/db-reset.sh
+
   diff:
     name: cdk diff (read-only)
     needs: checks

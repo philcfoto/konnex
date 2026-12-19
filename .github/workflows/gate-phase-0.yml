@@ -1,0 +1,48 @@
+name: Phase 0 gate (deploy, verify, destroy)
+
+# The phase 0 gate from the blueprint: an empty stack deploys and destroys
+# cleanly. Run by hand from the Actions tab; it uses a throwaway copy of
+# the dev stack and leaves nothing behind.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    if: vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/konnex-github-deploy
+          aws-region: eu-west-2
+      - name: Deploy dev
+        working-directory: infra
+        run: |
+          npx cdk deploy Konnex-dev-App -c version=${{ github.sha }} \
+            --require-approval never --outputs-file outputs.json
+          test "$(jq -r '."Konnex-dev-App".DeployedVersionOutput' outputs.json)" = "${{ github.sha }}"
+      - name: Destroy dev
+        working-directory: infra
+        run: npx cdk destroy Konnex-dev-App --force
+      - name: Prove nothing is left
+        run: |
+          # The deploy role cannot call CloudFormation directly, so ask CDK:
+          # a destroyed stack shows as a full "add" in cdk diff.
+          cd infra
+          npx cdk diff Konnex-dev-App -c version=${{ github.sha }} 2>&1 | tee diff.txt
+          grep -q '\[+\] AWS::SSM::Parameter' diff.txt
+          echo "Gate passed: Konnex-dev-App deployed, verified and destroyed."

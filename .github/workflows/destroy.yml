@@ -1,0 +1,49 @@
+name: Destroy
+
+on:
+  # dev is torn down every night to keep the bill at zero; push to main
+  # (or run Deploy by hand) brings it back.
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Stage to destroy
+        type: choice
+        options: [dev, demo]
+        default: dev
+      confirm:
+        description: Type the stage name again to confirm
+        required: true
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    name: Destroy ${{ inputs.stage || 'dev' }}
+    if: >-
+      vars.AWS_ACCOUNT_ID != '' &&
+      (github.event_name == 'schedule' || inputs.confirm == inputs.stage)
+    runs-on: ubuntu-latest
+    env:
+      STAGE: ${{ inputs.stage || 'dev' }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/konnex-github-deploy
+          aws-region: eu-west-2
+      - name: cdk destroy
+        working-directory: infra
+        run: npx cdk destroy "Konnex-${STAGE}-App" --force

@@ -1,0 +1,12 @@
+# Architecture decision records
+
+Short records of the decisions that shape Konnex, each with the trade-off it
+makes. Format: context, decision, consequences.
+
+| ADR | Decision |
+| --- | --- |
+| [0001](0001-region-and-account.md) | One fresh AWS account in eu-west-2 on the Free plan |
+| [0002](0002-iac-with-cdk-typescript.md) | AWS CDK in TypeScript, with cdk-nag and guardrail aspects |
+| [0003](0003-github-oidc-no-keys.md) | GitHub Actions reaches AWS through OIDC; no access keys |
+| [0004](0004-dns-delegation.md) | Keep the registrar, delegate konnex.co.uk to Route 53 |
+| [0005](0005-no-nat-gateway.md) | No NAT gateway: an event table bridges the VPC and third parties |

@@ -1,0 +1,27 @@
+/**
+ * Settings shared by every Konnex stack. Nothing here is secret: the repo is
+ * public, so personal values (alert email, hosted zone ID) arrive as CDK
+ * context at deploy time instead of being committed.
+ */
+export const konnex = {
+  project: 'konnex',
+  /** UK data-residency story for a UK brand (ADR 0001). */
+  region: 'eu-west-2',
+  /** CloudFront only accepts ACM certificates from us-east-1. */
+  edgeRegion: 'us-east-1',
+  domainName: 'konnex.co.uk',
+  github: {
+    owner: 'philcfoto',
+    repo: 'konnex',
+    defaultBranch: 'main',
+  },
+  /** Two stages from the same code; dev is torn down nightly. */
+  stages: ['dev', 'demo'] as const,
+  /** Forecast-spend alert thresholds in USD (blueprint guardrails). */
+  budgetAlertsUsd: [5, 20, 50],
+  logRetentionDays: 7,
+  /** Default CDK bootstrap qualifier; the GitHub roles may only assume these roles. */
+  cdkQualifier: 'hnb659fds',
+} as const;
+
+export type Stage = (typeof konnex.stages)[number];

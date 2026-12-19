@@ -1,0 +1,75 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Lint, type check, test, synth
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # Synth runs cdk-nag (AWS Solutions rules) and the log-retention
+      # guardrail; any error fails the build.
+      - run: npx cdk synth --quiet -c version=${{ github.sha }}
+        working-directory: infra
+
+  diff:
+    name: cdk diff (read-only)
+    needs: checks
+    # Only for PRs from this repo (forks get no AWS access) and only once
+    # the AWS account exists (repository variable AWS_ACCOUNT_ID).
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      vars.AWS_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/konnex-github-plan
+          aws-region: eu-west-2
+      - name: cdk diff
+        run: |
+          stacks="$(scripts/ci-stacks.sh dev) $(scripts/ci-stacks.sh demo)"
+          cd infra
+          {
+            echo '### cdk diff'
+            echo
+            echo '```'
+            npx cdk diff $stacks -c version=${{ github.sha }} 2>&1 || true
+            echo '```'
+            echo
+            echo '_Konnex-Foundation is excluded: it is deployed by hand._'
+          } > ../diff.md
+      - name: Comment on PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh pr comment ${{ github.event.pull_request.number }} --body-file diff.md --edit-last --create-if-none

@@ -1,0 +1,19 @@
+{
+  "name": "konnex",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Konnex: a demo UK outdoor e-commerce brand on AWS, built to show solutions architecture end to end.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "workspaces": [
+    "infra"
+  ],
+  "scripts": {
+    "lint": "npm run lint --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "synth": "npm run synth -w infra"
+  }
+}

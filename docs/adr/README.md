@@ -10,3 +10,5 @@ makes. Format: context, decision, consequences.
 | [0003](0003-github-oidc-no-keys.md) | GitHub Actions reaches AWS through OIDC; no access keys |
 | [0004](0004-dns-delegation.md) | Keep the registrar, delegate konnex.co.uk to Route 53 |
 | [0005](0005-no-nat-gateway.md) | No NAT gateway: an event table bridges the VPC and third parties |
+| [0006](0006-postgres-system-of-record-per-domain.md) | PostgreSQL is the hub, with one system of record per domain |
+| [0007](0007-product-analytics-in-postgres.md) | Product analytics in PostgreSQL, behind a GA4-shaped data layer |

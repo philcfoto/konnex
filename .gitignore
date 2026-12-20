@@ -9,3 +9,8 @@ infra/outputs.json
 .DS_Store
 .idea/
 .vscode/
+
+# Seed output (generated, large)
+seed/out/
+__pycache__/
+.pytest_cache/

@@ -16,7 +16,7 @@ advertising and analytics, on AWS, as code.
 | 1 | Data and catalogue: schema, seed of 100 products and 2,500 customers, analytics views | Built locally ([docs](docs/phase-1-database.md)) |
 | 2 | Storefront: Next.js, search, Core Web Vitals and WCAG 2.2 AA in CI | Built locally ([apps/web](apps/web/README.md)): catalogue, search, basket, Stripe test checkout, welcome offer, GA4 dataLayer |
 | 3 | Checkout and payments: Cognito, Stripe test mode, event outbox | Built and tested locally ([services/api](services/api/README.md), [setup](docs/phase-3-setup.md)): HTTP API in two zones, RDS with IAM auth, DynamoDB event table, Cognito sign-in, order emails; the storefront now runs on the API |
-| 4 | CRM and marketing: console, RFM segments, SES and Twilio flows | Not started |
+| 4 | CRM and marketing: Klaviyo, Twilio, Salesforce, welcome offer flows | Built and tested locally with stand-in vendors ([ADR 0010](docs/adr/0010-crm-and-marketing-sync.md), [setup](docs/phase-4-setup.md)): customer sync to Salesforce and Klaviyo on one customer id, Salesforce CDC back via Event Relay and EventBridge, unsubscribe and STOP webhooks, welcome flow events and SMS reminder, nightly reconcile |
 | 5 | Advertising and analytics: consent, GA4, Meta CAPI, Merchant feed | Not started |
 | 6 | Hardening and demo: alarms, load test, Well-Architected review | Not started |
 
@@ -34,7 +34,8 @@ deploys and destroys from GitHub Actions with no stored AWS keys (ADR 0003).
 ```
 infra/          AWS CDK app (TypeScript): stacks, guardrail aspects, tests
 apps/web/       Next.js storefront (phase 2), a backend-for-frontend over the API
-services/api/   The Konnex API: Lambda handlers, routes, domain logic (phase 3)
+services/api/   The Konnex API: Lambda handlers, routes, domain logic (phases 3 and 4)
+salesforce/     Salesforce metadata: Contact fields, integration permission set, CDC channel
 packages/       Code shared by the API and the storefront (pricing rules, types)
 db/migrations/  Versioned SQL migrations; db/checks.sql data checks
 seed/           Deterministic synthetic data generator (Python + Faker)
@@ -92,4 +93,4 @@ npm run dev
 
 ## Setting up a fresh account
 
-See [docs/phase-0-setup.md](docs/phase-0-setup.md), then [docs/phase-3-setup.md](docs/phase-3-setup.md) for the API, demo data and integration keys.
+See [docs/phase-0-setup.md](docs/phase-0-setup.md), then [docs/phase-3-setup.md](docs/phase-3-setup.md) for the API, demo data and integration keys, then [docs/phase-4-setup.md](docs/phase-4-setup.md) for Salesforce, Klaviyo and Twilio.

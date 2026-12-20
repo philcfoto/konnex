@@ -75,6 +75,14 @@
     {
       "method": "POST",
       "path": "/signup/confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/webhooks/klaviyo"
+    },
+    {
+      "method": "POST",
+      "path": "/webhooks/twilio"
     }
   ]
 }

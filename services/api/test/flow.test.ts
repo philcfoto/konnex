@@ -30,7 +30,7 @@ describe.skipIf(!DB)("API flows against PostgreSQL", () => {
     delete process.env.STRIPE_SECRET_KEY;
     delete process.env.STRIPE_WEBHOOK_SECRET;
     setEventBus(bus);
-    bus.subscribe("notify", "out", async (e) => void handled.push(`${e.type}:${(await handleOutbound(e)).join(",")}`));
+    bus.subscribe("notify", "out", async (e) => void handled.push(`${e.type}:${(await handleOutbound(e, dataCommands)).join(",")}`));
     bus.subscribe("worker", "in", async (e) => void handled.push(`${e.type}:${await applyInbound(e)}`));
   });
   afterAll(async () => {
@@ -92,7 +92,7 @@ describe.skipIf(!DB)("API flows against PostgreSQL", () => {
     const pending = await query<{ n: number }>(`SELECT count(*)::int AS n FROM event_outbox WHERE relayed_at IS NULL`);
     expect(pending[0].n).toBe(0);
     await settle();
-    expect(handled).toContain("order.paid:email:stub,revalidate:skipped");
+    expect(handled).toContainEqual(expect.stringMatching(/^order.paid:email:stub,revalidate:skipped,klaviyo-order:stub,salesforce:stub,klaviyo:stub$/));
     expect((await call("GET", "/basket", undefined, { headers: { "x-basket-ref": basketRef } })).body).toEqual({ lines: [] });
   });
 

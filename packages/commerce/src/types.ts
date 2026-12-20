@@ -93,6 +93,9 @@ export type IntegrationModes = {
   payments: "stripe" | "simulated";
   klaviyo: "live" | "stub";
   twilio: "live" | "stub";
+  /** Phase 4: Salesforce CRM sync and Klaviyo profile sync (server side). */
+  crm?: "salesforce" | "stub";
+  marketingSync?: "klaviyo" | "stub";
   email: "ses" | "stub";
   events: "dynamodb" | "in-process";
 };

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Konnex_Customer_Id__c</fullName>
+    <label>Konnex Customer Id</label>
+    <description>customer_ref from the Konnex PostgreSQL hub. External ID for every upsert; never edit by hand.</description>
+    <type>Text</type>
+    <length>36</length>
+    <externalId>true</externalId>
+    <unique>true</unique>
+    <caseSensitive>false</caseSensitive>
+    <required>false</required>
+</CustomField>

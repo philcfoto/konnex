@@ -91,12 +91,17 @@ jobs:
           cache: npm
       - run: npm ci
       # The API integration tests (orders, signed Stripe webhook, account
-      # linking, migrations) need the database, so they run here.
+      # linking, migrations, and the phase 4 CRM and marketing sync against
+      # fake vendor servers) need the database, so they run here.
       - run: npm run migrate -w services/api
       - run: npm test -w services/api
       # The storefront reads everything through the Konnex API; locally the
       # API is one Node process with an in-process event bus.
+      # Fake Salesforce, Klaviyo and Twilio (real HTTP, real clients) so the
+      # smoke test can check the phase 4 gate end to end.
       - name: Start the local API
+        env:
+          KONNEX_FAKE_VENDORS: "1"
         run: |
           npm run start -w services/api > /tmp/api.log 2>&1 &
           for i in $(seq 1 30); do curl -sf localhost:4000/health >/dev/null && break; sleep 1; done
@@ -129,6 +134,16 @@ jobs:
           grep -q 'Thank you, your order is confirmed' /tmp/order.html
           sleep 2
           grep -q "order email (stub, not sent).*$order" /tmp/api.log
+          # Phase 4 gate: the new customer is a Salesforce Contact and a
+          # Klaviyo profile carrying the same customer id.
+          curl -sf localhost:4000/_local/vendors > /tmp/vendors.json
+          node -e '
+            const v = require("/tmp/vendors.json");
+            const c = v.salesforceContacts.find((x) => x.Email === "ci.shopper@example.com");
+            const p = c && v.klaviyoProfiles.find((x) => x.attributes.external_id === c.Konnex_Customer_Id__c);
+            if (!c || !p) { console.error("phase 4 gate failed", JSON.stringify(v).slice(0, 800)); process.exit(1); }
+            console.log("phase 4 gate: customer", c.Konnex_Customer_Id__c, "is Contact", c.Id, "and Klaviyo profile", p.id);
+          '
       - name: API log
         if: always()
         run: cat /tmp/api.log || true

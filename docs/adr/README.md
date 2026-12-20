@@ -14,3 +14,4 @@ makes. Format: context, decision, consequences.
 | [0007](0007-product-analytics-in-postgres.md) | Product analytics in PostgreSQL, behind a GA4-shaped data layer |
 | [0008](0008-storefront-rendering-and-data-access.md) | Next.js storefront with Cache Components; one data-access boundary |
 | [0009](0009-api-two-zones-and-event-table.md) | The API in two zones (VPC data, edge integrations), IAM database auth, event table |
+| [0010](0010-crm-and-marketing-sync.md) | CRM and marketing sync: one customer id, thin events, Salesforce CDC back through EventBridge |

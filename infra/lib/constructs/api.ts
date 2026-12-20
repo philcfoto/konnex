@@ -35,6 +35,13 @@ export interface ApiProps {
   readonly orderEmailFrom?: string;
   /** Storefront's on-demand revalidation hook, called after order.paid. */
   readonly revalidateUrl?: string;
+  /**
+   * Name of the EventBridge partner event bus that Salesforce Event Relay
+   * publishes Change Data Capture events to (aws.partner/salesforce.com/...).
+   * Omitted until the relay exists; the CrmInbound function is deployed
+   * either way.
+   */
+  readonly salesforceEventBus?: string;
 }
 
 /**
@@ -42,15 +49,21 @@ export interface ApiProps {
  *
  *   inside the VPC (PostgreSQL only)   outside the VPC (internet, no DB)
  *   - data-api: catalogue, basket ...  - edge-api: checkout, sign-up, webhooks
- *   - data-worker: commands, inbound   - notify: outbound events (SES ...)
- *     events, outbox relay schedule
+ *   - data-worker: commands, inbound   - notify: outbound events (SES, and
+ *     events, outbox relay and           the Salesforce / Klaviyo / Twilio sync)
+ *     welcome reminder schedules       - crm-inbound: Salesforce CDC from
+ *                                        EventBridge to the event table
+ *                                      - reconcile: nightly drift check
  *
- * The edge calls the worker by Lambda invoke; the worker never calls out.
+ * The edge functions call the worker by Lambda invoke; the worker never
+ * calls out.
  */
 export class Api extends Construct {
   readonly httpApi: apigw.HttpApi;
-  readonly functions: Record<'dataApi' | 'dataWorker' | 'edgeApi' | 'notify', KonnexFunction>;
+  readonly functions: Record<'dataApi' | 'dataWorker' | 'edgeApi' | 'notify' | 'crmInbound' | 'reconcile', KonnexFunction>;
   readonly deadLetterQueues: sqs.Queue[];
+  /** Salesforce events that failed after EventBridge's retries (only once the relay is wired). */
+  crmInboundDeadLetters?: sqs.Queue;
 
   constructor(scope: Construct, id: string, props: ApiProps) {
     super(scope, id);
@@ -93,26 +106,42 @@ export class Api extends Construct {
     });
     const notify = new KonnexFunction(this, 'Notify', {
       handler: 'notify',
-      description: 'Konnex notify: order emails (SES) and storefront revalidation from outbound events',
+      description: 'Konnex notify: order emails (SES), storefront revalidation and the Salesforce, Klaviyo and Twilio sync',
       environment: {
+        DATA_WORKER_FUNCTION: dataWorker.functionName,
         SECRETS_PATH: secretsPath,
         SITE_URL: props.siteUrl,
         ...(props.orderEmailFrom ? { ORDER_EMAIL_FROM: props.orderEmailFrom } : {}),
         ...(props.revalidateUrl ? { STOREFRONT_REVALIDATE_URL: props.revalidateUrl } : {}),
       },
       memorySize: 256,
-      timeout: Duration.seconds(30),
+      timeout: Duration.seconds(60),
     });
-    this.functions = { dataApi, dataWorker, edgeApi, notify };
+    const crmInbound = new KonnexFunction(this, 'CrmInbound', {
+      handler: 'crm-inbound',
+      description: 'Konnex CRM inbound: Salesforce change events from EventBridge to the event table (no VPC, no database)',
+      environment: { EVENT_TABLE: eventTable.table.tableName, SECRETS_PATH: secretsPath },
+      memorySize: 256,
+    });
+    const reconcile = new KonnexFunction(this, 'Reconcile', {
+      handler: 'reconcile',
+      description: 'Konnex reconcile: nightly drift check of Salesforce and Klaviyo against PostgreSQL (no VPC, no database)',
+      environment: { DATA_WORKER_FUNCTION: dataWorker.functionName, SECRETS_PATH: secretsPath },
+      memorySize: 256,
+      timeout: Duration.minutes(5),
+    });
+    this.functions = { dataApi, dataWorker, edgeApi, notify, crmInbound, reconcile };
 
     // Least privilege, function by function.
     for (const fn of [dataApi, dataWorker]) {
       database.instance.grantConnect(fn, konnex.apiDbUser);
       eventTable.table.grantWriteData(fn);
     }
-    dataWorker.grantInvoke(edgeApi);
+    // Outside-the-VPC functions reach PostgreSQL only through the worker.
+    for (const fn of [edgeApi, notify, reconcile]) dataWorker.grantInvoke(fn);
     eventTable.table.grantWriteData(edgeApi);
-    for (const fn of [edgeApi, notify]) {
+    eventTable.table.grantWriteData(crmInbound);
+    for (const fn of [edgeApi, notify, crmInbound, reconcile]) {
       fn.addToRolePolicy(
         new iam.PolicyStatement({
           sid: 'ReadThirdPartyKeys',
@@ -145,6 +174,39 @@ export class Api extends Construct {
       schedule: events.Schedule.rate(Duration.minutes(5)),
       targets: [new targets.LambdaFunction(dataWorker, { event: events.RuleTargetInput.fromObject({ kind: 'relay' }), retryAttempts: 0 })],
     });
+
+    // ---------- Phase 4: CRM and marketing ----------
+    // Day-5 reminder for unused SMS welcome codes (the worker skips 20:00-09:00 UK time).
+    new events.Rule(this, 'WelcomeReminderSchedule', {
+      description: 'Konnex: queue welcome-code SMS reminders',
+      schedule: events.Schedule.rate(Duration.hours(1)),
+      targets: [new targets.LambdaFunction(dataWorker, { event: events.RuleTargetInput.fromObject({ kind: 'welcome-reminders' }), retryAttempts: 1 })],
+    });
+    // Nightly drift check, 02:30 UTC.
+    new events.Rule(this, 'ReconcileSchedule', {
+      description: 'Konnex: reconcile Salesforce and Klaviyo with PostgreSQL',
+      schedule: events.Schedule.cron({ minute: '30', hour: '2' }),
+      targets: [new targets.LambdaFunction(reconcile, { event: events.RuleTargetInput.fromObject({ kind: 'reconcile' }), retryAttempts: 1 })],
+    });
+    // Salesforce Event Relay -> partner event bus -> CrmInbound. The bus is
+    // created by associating the partner event source in the EventBridge
+    // console (docs/phase-4-setup.md), then named in CDK context.
+    if (props.salesforceEventBus) {
+      const bus = events.EventBus.fromEventBusName(this, 'SalesforceBus', props.salesforceEventBus);
+      const dlq = new sqs.Queue(this, 'CrmInboundDeadLetters', {
+        retentionPeriod: Duration.days(14),
+        enforceSSL: true,
+        encryption: sqs.QueueEncryption.SQS_MANAGED,
+      });
+      this.crmInboundDeadLetters = dlq;
+      new events.Rule(this, 'SalesforceChanges', {
+        description: 'Konnex: Salesforce Contact and Case change events',
+        eventBus: bus,
+        eventPattern: { source: events.Match.prefix('aws.partner/salesforce.com') },
+        targets: [new targets.LambdaFunction(crmInbound, { deadLetterQueue: dlq, retryAttempts: 4, maxEventAge: Duration.hours(6) })],
+      });
+      Validations.of(dlq).acknowledge({ id: 'AwsSolutions-SQS3', reason: 'This queue is itself the dead-letter queue for the Salesforce rule.' });
+    }
 
     // ---------- HTTP API ----------
     const accessLogs = new logs.LogGroup(this, 'AccessLogs', {

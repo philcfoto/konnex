@@ -1,6 +1,7 @@
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
 import { query, tx } from "../platform/db";
+import { emitCustomerChanged } from "./crm";
 
 // The database half of the welcome offer. Klaviyo and Twilio calls happen in
 // the edge function (outside the VPC), which calls these commands before or
@@ -77,11 +78,14 @@ export async function confirmEmail(ref: string, provider: "klaviyo" | "stub"): P
     if (!s) return { status: "error", message: "Sign-up not found." };
     if (s.status !== "confirmed") {
       await c.query(`UPDATE signup SET status = 'confirmed', confirmed_at = now() WHERE id = $1`, [s.id]);
-      // An existing customer gets the consent on their record straight away.
-      await c.query(
+      // An existing customer gets the consent on their record straight away,
+      // and Salesforce hears about it (Klaviyo already has it: its own form).
+      const known = await c.query<{ id: string }>(
         `INSERT INTO consent (customer_id, channel, granted, source)
          SELECT cu.id, 'email', true, CASE WHEN sg.source = 'welcome_popup' THEN 'welcome_popup' ELSE 'hero_form' END
-           FROM customer cu JOIN signup sg ON sg.id = $2 WHERE cu.email = $1 AND cu.deleted_at IS NULL`, [s.email, s.id]);
+           FROM customer cu JOIN signup sg ON sg.id = $2 WHERE cu.email = $1 AND cu.deleted_at IS NULL
+         RETURNING customer_id AS id`, [s.email, s.id]);
+      if (known.rows[0]) await emitCustomerChanged(c, known.rows[0].id, "consent", provider === "klaviyo" ? "klaviyo" : "konnex", { channel: "email", granted: true });
       await c.query(
         `INSERT INTO event_outbox (aggregate_type, aggregate_id, event_type, payload)
          VALUES ('consent', $1, 'signup.confirmed', jsonb_build_object('channel', 'email', 'signup_ref', $1::text))`, [ref]);

@@ -43,12 +43,16 @@ jobs:
           # ORDER_EMAIL_FROM=orders@konnex.co.uk. Unset = defaults.
           STOREFRONT_URL: ${{ vars[format('STOREFRONT_URL_{0}', matrix.stage)] }}
           ORDER_EMAIL_FROM: ${{ vars.ORDER_EMAIL_FROM }}
+          # Phase 4: the Salesforce Event Relay partner bus, e.g.
+          # SALESFORCE_EVENT_BUS_DEMO=aws.partner/salesforce.com/00D.../0YL...
+          SALESFORCE_EVENT_BUS: ${{ vars[format('SALESFORCE_EVENT_BUS_{0}', matrix.stage)] }}
         run: |
           stacks="$(scripts/ci-stacks.sh ${{ matrix.stage }})"
           echo "Deploying: $stacks"
           extra=()
           if [ -n "$STOREFRONT_URL" ]; then extra+=(-c "storefrontUrl=$STOREFRONT_URL"); fi
           if [ -n "$ORDER_EMAIL_FROM" ]; then extra+=(-c "orderEmailFrom=$ORDER_EMAIL_FROM"); fi
+          if [ -n "$SALESFORCE_EVENT_BUS" ]; then extra+=(-c "salesforceEventBus=$SALESFORCE_EVENT_BUS"); fi
           cd infra
           npx cdk deploy $stacks -c version=${{ github.sha }} "${extra[@]}" \
             --require-approval never --outputs-file outputs.json

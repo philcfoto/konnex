@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Konnex_RFM_Segment__c</fullName>
+    <label>RFM Segment</label>
+    <description>champions, loyal, promising, new, needs_attention, at_risk, lapsed or prospect. Computed in Konnex SQL.</description>
+    <type>Text</type>
+    <length>40</length>
+    <required>false</required>
+</CustomField>

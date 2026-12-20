@@ -23,13 +23,17 @@ export interface AppStackProps extends StackProps {
   readonly orderEmailFrom?: string;
   /** Where CloudWatch alarms are emailed; omitted = alarms without actions. */
   readonly alertEmail?: string;
+  /** EventBridge partner bus for Salesforce Event Relay (phase 4); omitted = no rule yet. */
+  readonly salesforceEventBus?: string;
 }
 
 /**
  * The per-stage application stack. Phase 0 proved it deploys and destroys
  * from CI; phase 3 adds the VPC (no NAT), PostgreSQL with IAM auth and
  * migrations, the DynamoDB event table, Cognito and the HTTP API with its
- * functions in two zones.
+ * functions in two zones; phase 4 adds the CRM and marketing sync
+ * (Salesforce, Klaviyo, Twilio) with its schedules and the Salesforce
+ * Event Relay rule.
  */
 export class AppStack extends Stack {
   readonly api: Api;
@@ -65,6 +69,7 @@ export class AppStack extends Stack {
       siteUrl,
       orderEmailFrom: props.orderEmailFrom,
       revalidateUrl: props.storefrontUrl ? `${props.storefrontUrl}/api/revalidate` : undefined,
+      salesforceEventBus: props.salesforceEventBus,
     });
 
     this.alarms(props.alertEmail);
@@ -126,7 +131,7 @@ export class AppStack extends Stack {
         }),
       );
     }
-    deadLetterQueues.forEach((q, i) =>
+    [...deadLetterQueues, ...(this.api.crmInboundDeadLetters ? [this.api.crmInboundDeadLetters] : [])].forEach((q, i) =>
       act(
         new cloudwatch.Alarm(this, `DeadLetters${i}`, {
           alarmDescription: 'Konnex events failed after retries and are waiting in a dead-letter queue',

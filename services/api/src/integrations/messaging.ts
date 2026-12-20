@@ -1,3 +1,5 @@
+import { createHmac, timingSafeEqual } from "node:crypto";
+import { klaviyoBase } from "./klaviyo";
 
 // Klaviyo (marketing email) and Twilio (SMS) clients. Each one is a stub
 // until its keys exist: the stub does what the provider would do locally
@@ -11,6 +13,7 @@ export const twilioMessagingEnabled = () =>
   twilioVerifyEnabled() && !!(process.env.TWILIO_MESSAGING_SERVICE_SID || process.env.TWILIO_FROM);
 
 const KLAVIYO_REVISION = process.env.KLAVIYO_REVISION ?? "2026-07-15";
+const twilioApi = () => (process.env.TWILIO_API_URL ?? "https://api.twilio.com").replace(/\/$/, "");
 
 /**
  * Klaviyo Client Subscriptions API with the public site key. The list uses
@@ -21,7 +24,7 @@ export async function klaviyoSubscribe(email: string, source: string): Promise<v
   const listId = source === "hero_form" ? process.env.KLAVIYO_OFFERS_LIST_ID : process.env.KLAVIYO_WELCOME_LIST_ID;
   if (!listId) throw new Error("Klaviyo list id is not set");
   const res = await fetch(
-    `https://a.klaviyo.com/client/subscriptions?company_id=${encodeURIComponent(process.env.KLAVIYO_PUBLIC_KEY!)}`,
+    `${klaviyoBase()}/client/subscriptions?company_id=${encodeURIComponent(process.env.KLAVIYO_PUBLIC_KEY!)}`,
     {
       method: "POST",
       headers: { "content-type": "application/vnd.api+json", accept: "application/vnd.api+json", revision: KLAVIYO_REVISION },
@@ -82,9 +85,26 @@ export async function twilioCheckVerify(to: string, code: string): Promise<boole
 }
 
 /** Twilio Messaging: sends the welcome code (trial accounts reach verified numbers only). */
-export async function twilioSend(to: string, text: string): Promise<void> {
+export async function twilioSend(to: string, text: string): Promise<string | null> {
   const form: Record<string, string> = { To: to, Body: text };
   if (process.env.TWILIO_MESSAGING_SERVICE_SID) form.MessagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
   else form.From = process.env.TWILIO_FROM!;
-  await twilioPost(`https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`, form);
+  const body = await twilioPost(`${twilioApi()}/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`, form);
+  return typeof body.sid === "string" ? body.sid : null;
+}
+
+/**
+ * Checks X-Twilio-Signature: base64 HMAC-SHA1, keyed with the auth token,
+ * of the full webhook URL followed by each POST parameter name and value in
+ * name order. The URL must be the public one Twilio called
+ * (TWILIO_WEBHOOK_URL), since API Gateway doesn't pass the original host.
+ */
+export function twilioSignatureValid(signature: string | undefined, url: string, params: URLSearchParams, authToken: string): boolean {
+  if (!signature || !authToken) return false;
+  const keys = [...new Set(params.keys())].sort();
+  let data = url;
+  for (const k of keys) for (const v of params.getAll(k)) data += k + v;
+  const want = createHmac("sha1", authToken).update(data, "utf8").digest("base64");
+  const a = Buffer.from(signature), b = Buffer.from(want);
+  return a.length === b.length && timingSafeEqual(a, b);
 }

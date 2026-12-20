@@ -1,8 +1,9 @@
 # Amplify Hosting build for the storefront (monorepo: app root apps/web).
 # Set AMPLIFY_MONOREPO_APP_ROOT=apps/web and the environment variables
-# from apps/web/.env.example in the Amplify console. See ADR 0008: until
-# the phase 3 data API exists, DATABASE_URL must point at a database the
-# build and the SSR compute can reach.
+# from apps/web/.env.example in the Amplify console. The storefront has no
+# database connection; it calls the Konnex API (ADR 0008, ADR 0009).
+# Amplify's SSR compute only sees variables written to .env.production at
+# build time, so every server-side variable must match the grep below.
 version: 1
 applications:
   - appRoot: apps/web
@@ -14,7 +15,7 @@ applications:
             - cd ../.. && npm ci && cd apps/web
         build:
           commands:
-            - env | grep -E '^(DATABASE_URL|STRIPE_|KLAVIYO_|TWILIO_|NEXT_PUBLIC_)' >> .env.production
+            - env | grep -E '^(KONNEX_API_URL|COGNITO_|REVALIDATE_SECRET|NEXT_PUBLIC_)' >> .env.production
             - npm run build
       artifacts:
         baseDirectory: .next

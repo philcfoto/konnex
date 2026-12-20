@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Konnex_Source__c</fullName>
+    <label>Konnex Source</label>
+    <description>How the customer first reached Konnex (checkout, welcome_popup, ebay ...). Synced from Konnex.</description>
+    <type>Text</type>
+    <length>40</length>
+    <required>false</required>
+</CustomField>

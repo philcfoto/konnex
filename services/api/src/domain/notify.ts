@@ -1,20 +1,60 @@
 import { sendOrderConfirmation, type OrderPaidEvent } from "../integrations/email";
+import type { DataPort } from "../platform/data-port";
 import type { EventRecord } from "../platform/events";
+import type { ChangeOrigin } from "./crm";
+import { SyncError, syncCustomer, trackPlacedOrder, welcomeCodeIssued, welcomeReminder } from "./crm-sync";
 
 /**
- * Outbound events, handled outside the VPC. Phase 3 sends the order
- * confirmation email and tells the storefront to refresh its cached
- * catalogue (stock changed). Phase 4 adds Klaviyo and Salesforce here.
+ * Outbound events, handled outside the VPC. The order confirmation email and
+ * storefront revalidation (phase 3), then the CRM and marketing sync (phase
+ * 4): Salesforce and Klaviyo for customer events, Klaviyo metrics for orders
+ * and welcome codes, Twilio for the welcome reminder.
+ *
+ * A failure throws, so the stream retries the event. The sync steps are
+ * idempotent (upserts on customer_ref, Klaviyo events on unique_id); the
+ * order email is not, so order.paid never retries for a CRM failure.
  */
-export async function handleOutbound(e: EventRecord): Promise<string[]> {
+export async function handleOutbound(e: EventRecord, data: DataPort): Promise<string[]> {
   const done: string[] = [];
-  if (e.type === "order.paid") {
-    done.push(`email:${await sendOrderConfirmation(e.payload as unknown as OrderPaidEvent)}`);
-    done.push(`revalidate:${await revalidateStorefront()}`);
-  } else {
-    // customer.created, signup.confirmed: CRM and marketing sync arrive in phase 4.
-    console.log(JSON.stringify({ level: "INFO", msg: "outbound event noted for phase 4 consumers", type: e.type, aggregate: e.aggregate }));
-    done.push("noted");
+  const p = e.payload as Record<string, unknown>;
+  switch (e.type) {
+    case "order.paid": {
+      done.push(`email:${await sendOrderConfirmation(p as unknown as OrderPaidEvent)}`);
+      done.push(`revalidate:${await revalidateStorefront()}`);
+      // The email has gone, so a CRM failure must not make the stream retry
+      // this event (the customer would get a second email). The failure is
+      // logged to integration_issue and the next change or backfill repairs it.
+      try {
+        done.push(await trackPlacedOrder(p as unknown as Parameters<typeof trackPlacedOrder>[0]));
+        done.push(...(await syncCustomer(data, String(p.customer_ref), { origin: "konnex", reason: "order" })));
+      } catch (err) {
+        if (!(err instanceof SyncError)) {
+          await data.recordIntegrationIssues([{ system: "crm", entity: "order", entityId: String(p.order_number), problem: "sync_failed", detail: { error: String(err).slice(0, 500) } }]);
+        }
+        console.error(JSON.stringify({ level: "WARN", msg: "order CRM sync deferred", order: p.order_number, err: String(err) }));
+        done.push("crm:deferred");
+      }
+      break;
+    }
+    case "customer.created":
+      done.push(...(await syncCustomer(data, String(p.customer_ref), { origin: "konnex", reason: "created" })));
+      break;
+    case "customer.changed":
+      done.push(...(await syncCustomer(data, String(p.customer_ref), {
+        origin: (p.origin as ChangeOrigin) ?? "konnex",
+        reason: String(p.reason ?? "changed"),
+        channel: p.channel as "email" | "sms" | undefined,
+      })));
+      break;
+    case "signup.confirmed":
+      done.push(await welcomeCodeIssued(data, String(p.signup_ref)));
+      break;
+    case "welcome.reminder_due":
+      done.push(await welcomeReminder(data, String(p.signup_ref)));
+      break;
+    default:
+      console.log(JSON.stringify({ level: "INFO", msg: "outbound event has no consumer", type: e.type, aggregate: e.aggregate }));
+      done.push("noted");
   }
   return done;
 }

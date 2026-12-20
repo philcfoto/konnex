@@ -1,22 +1,28 @@
 import type { DynamoDBStreamEvent } from "aws-lambda";
 import { dataCommands, type DataCommandName } from "../domain/commands";
+import { queueWelcomeReminders } from "../domain/crm";
 import { applyInbound } from "../domain/inbound";
 import type { CommandRequest, CommandResponse } from "../platform/data-port";
 import { ApiError } from "../platform/errors";
 import { relayOutbox } from "../platform/outbox";
 import { eachStreamRecord } from "../platform/stream";
 
-type ScheduleEvent = { kind: "relay" };
+type ScheduleEvent = { kind: "relay" } | { kind: "welcome-reminders" };
 
 /**
  * Data worker, inside the VPC. Three triggers, one function:
  *  - commands invoked by the edge function (Lambda invoke);
  *  - inbound events from the event table's stream (webhook results);
- *  - a schedule that relays any outbox rows a failed call left behind.
+ *  - schedules: relay any outbox rows a failed call left behind (5 min);
+ *    queue the day-5 welcome SMS reminders (hourly, phase 4).
  */
 export const handler = async (event: CommandRequest | DynamoDBStreamEvent | ScheduleEvent) => {
   if ("Records" in event) return eachStreamRecord(event, applyInbound);
   if (event.kind === "relay") return { relayed: await relayOutbox(200) };
+  if (event.kind === "welcome-reminders") {
+    const queued = await queueWelcomeReminders();
+    return { queued, relayed: queued ? await relayOutbox(200) : 0 };
+  }
   if (event.kind === "command") return runCommand(event.command, event.args);
   throw new Error("Unknown event");
 };

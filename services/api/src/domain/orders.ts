@@ -5,6 +5,7 @@ import { query, tx } from "../platform/db";
 import { ApiError } from "../platform/errors";
 import { readBasketTx } from "./basket";
 import { checkDiscount } from "./discount";
+import { emitCustomerChanged } from "./crm";
 
 /** A checkout problem the shopper can fix; field names the form input. */
 const checkoutError = (message: string, field?: string) => new ApiError(409, message, field ? { field } : {});
@@ -170,10 +171,14 @@ export async function createPendingOrder(i: CheckoutInput, previous: OrderRef | 
         [customer.id, i.line1, i.line2, i.town, i.postcode]);
     }
     for (const [channel, granted] of [["email", i.marketingEmail], ["sms", i.marketingSms && !!i.phone]] as const) {
-      if (granted) {
-        await c.query(`INSERT INTO consent (customer_id, channel, granted, source) VALUES ($1, $2, true, 'checkout')`,
-          [customer.id, channel]);
-      }
+      if (!granted) continue;
+      const had = await c.query(`SELECT 1 FROM current_consent WHERE customer_id = $1 AND channel = $2 AND granted`, [customer.id, channel]);
+      if (had.rowCount) continue;
+      await c.query(`INSERT INTO consent (customer_id, channel, granted, source) VALUES ($1, $2, true, 'checkout')`,
+        [customer.id, channel]);
+      // A new customer is synced whole by customer.created; an existing one
+      // who opts in here needs Salesforce and Klaviyo told (phase 4).
+      if (!customer.isNew) await emitCustomerChanged(c, customer.id, "consent", "konnex", { channel, granted: true });
     }
     return { orderId: Number(orderId), orderNumber, orderToken: o.rows[0].view_token, customerRef: customer.ref, totals, code };
   });

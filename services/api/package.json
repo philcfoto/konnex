@@ -10,7 +10,9 @@
     "migrate": "tsx src/local/migrate.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "gate:crm": "tsx --env-file-if-exists=.env.local src/local/crm-gate.ts",
+    "dev:fakes": "KONNEX_FAKE_VENDORS=1 tsx watch --env-file-if-exists=.env.local src/local/server.ts"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.940.0",

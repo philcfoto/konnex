@@ -86,8 +86,8 @@ describe('functions: two zones (ADR 0009)', () => {
     }
   });
 
-  test('edge and notify run outside the VPC, never connect to the database, and read only their stage keys', () => {
-    for (const name of ['Konnex edge API', 'Konnex notify']) {
+  test('edge, notify, CRM inbound and reconcile run outside the VPC, never connect to the database, and read only their stage keys', () => {
+    for (const name of ['Konnex edge API', 'Konnex notify', 'Konnex CRM inbound', 'Konnex reconcile']) {
       const fn = fnByDescription(dev, name);
       expect(fn.props.VpcConfig).toBeUndefined();
       const policy = policyFor(dev, fn.id);
@@ -96,14 +96,38 @@ describe('functions: two zones (ADR 0009)', () => {
     }
   });
 
-  test('only the edge function may invoke the data worker', () => {
+  test('only the edge-zone functions that need PostgreSQL may invoke the data worker', () => {
     const worker = fnByDescription(dev, 'Konnex data worker');
     const invokers = resources(dev, 'AWS::IAM::Policy').filter(([, p]) =>
       (p.Properties.PolicyDocument as { Statement: { Action: unknown; Resource: unknown }[] }).Statement.some(
         (s) => JSON.stringify(s.Action).includes('lambda:InvokeFunction') && JSON.stringify(s.Resource).includes(worker.id),
       ),
     );
-    expect(invokers.map(([, p]) => JSON.stringify(p.Properties.Roles))).toEqual([expect.stringContaining('EdgeApi')]);
+    const roles = invokers.map(([, p]) => JSON.stringify(p.Properties.Roles)).sort();
+    expect(roles).toEqual([expect.stringContaining('EdgeApi'), expect.stringContaining('Notify'), expect.stringContaining('Reconcile')]);
+    // CrmInbound only writes to the event table; it never reaches the worker.
+    expect(roles.some((r) => r.includes('CrmInbound'))).toBe(false);
+  });
+});
+
+describe('phase 4: CRM and marketing sync', () => {
+  test('schedules the welcome reminders hourly and the reconcile nightly', () => {
+    const rules = resources(dev, 'AWS::Events::Rule').map(([, r]) => r.Properties);
+    expect(rules.find((r) => String(r.Description).includes('welcome-code SMS'))?.ScheduleExpression).toBe('rate(1 hour)');
+    expect(rules.find((r) => String(r.Description).includes('reconcile'))?.ScheduleExpression).toBe('cron(30 2 * * ? *)');
+  });
+
+  test('adds the Salesforce Event Relay rule, with a dead-letter queue, only once the partner bus is named', () => {
+    const app = new App();
+    const withBus = Template.fromStack(new AppStack(app, 'WithBus', {
+      env, stage: 'dev', version: 'test',
+      salesforceEventBus: 'aws.partner/salesforce.com/00DFAKE/0YLFAKE',
+    }));
+    withBus.hasResourceProperties('AWS::Events::Rule', {
+      EventBusName: 'aws.partner/salesforce.com/00DFAKE/0YLFAKE',
+      EventPattern: { source: [{ prefix: 'aws.partner/salesforce.com' }] },
+    });
+    expect(resources(dev, 'AWS::Events::Rule').some(([, r]) => r.Properties.EventBusName)).toBe(false);
   });
 });
 

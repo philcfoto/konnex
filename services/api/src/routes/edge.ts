@@ -3,10 +3,13 @@ import type { CheckoutResult, IntegrationModes } from "@konnex/commerce/types";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { emailMode } from "../integrations/email";
+import { unsubscribeRecord } from "../domain/crm-inbound";
+import { klaviyoServerEnabled } from "../integrations/klaviyo";
 import {
-  klaviyoEnabled, klaviyoSubscribe, twilioCheckVerify, twilioMessagingEnabled, twilioSend, twilioStartVerify,
-  twilioVerifyEnabled,
+  klaviyoEnabled, klaviyoSubscribe, twilioCheckVerify, twilioMessagingEnabled, twilioSend, twilioSignatureValid,
+  twilioStartVerify, twilioVerifyEnabled,
 } from "../integrations/messaging";
+import { salesforceEnabled } from "../integrations/salesforce";
 import { paymentMode, SIMULATED_CARDS, stripe } from "../integrations/stripe";
 import { eventsMode } from "../platform/config";
 import type { DataPort } from "../platform/data-port";
@@ -44,6 +47,15 @@ const Simulate = OrderRef.extend({
   basketRef: z.string().uuid().nullish(),
 });
 
+const KlaviyoUnsubscribe = z.object({
+  email: z.string().trim().toLowerCase().max(254).optional(),
+  external_id: z.string().max(64).optional(),
+  event: z.string().max(60).optional(),
+}).refine((b) => b.email || b.external_id);
+
+/** Twilio's standard opt-out keywords (Advanced Opt-Out sets OptOutType too). */
+const STOP_WORDS = new Set(["STOP", "STOPALL", "UNSUBSCRIBE", "CANCEL", "END", "QUIT", "REVOKE", "OPTOUT"]);
+
 const SignupInput = z.discriminatedUnion("channel", [
   z.object({ channel: z.literal("email"), email: z.string().trim().toLowerCase().max(254), source: z.enum(["welcome_popup", "hero_form"]) }),
   z.object({ channel: z.literal("sms"), phone: z.string().trim().max(20), source: z.enum(["welcome_popup", "hero_form"]), smsConsent: z.literal(true) }),
@@ -60,6 +72,8 @@ export function integrationModes(): IntegrationModes {
     payments: paymentMode(),
     klaviyo: klaviyoEnabled() ? "live" : "stub",
     twilio: twilioVerifyEnabled() ? "live" : "stub",
+    crm: salesforceEnabled() ? "salesforce" : "stub",
+    marketingSync: klaviyoServerEnabled() ? "klaviyo" : "stub",
     email: emailMode(),
     events: eventsMode(),
   };
@@ -280,6 +294,46 @@ export function edgeRoutes(data: DataPort): Route[] {
         const input = parseBody(req, z.object({ ref: z.string().uuid() }));
         const r = await data.confirmEmail(input.ref, klaviyoEnabled() ? "klaviyo" : "stub");
         return json(r, r.status === "error" ? 404 : 200);
+      },
+    },
+    {
+      // Klaviyo -> Konnex: a flow triggered by "Unsubscribed from Email
+      // Marketing" calls this with a webhook action. PostgreSQL records the
+      // withdrawal first, then the sync updates Salesforce (not Klaviyo: it
+      // already knows).
+      method: "POST",
+      path: "/webhooks/klaviyo",
+      handler: async (req) => {
+        if (!secretOk(req.headers["x-konnex-webhook-secret"], process.env.KLAVIYO_WEBHOOK_SECRET)) throw new ApiError(403, "Forbidden");
+        const b = parseBody(req, KlaviyoUnsubscribe, "Expected email or external_id");
+        if (b.event && !/unsubscribe/i.test(b.event)) return json({ received: true, result: "ignored" });
+        const minute = Math.floor(Date.now() / 60_000);
+        const fresh = await eventBus().put(unsubscribeRecord({
+          channel: "email", email: b.email, externalId: b.external_id, via: "klaviyo", key: `${req.body}|${minute}`,
+        }));
+        return json({ received: true, result: fresh ? "queued" : "duplicate" });
+      },
+    },
+    {
+      // Twilio -> Konnex: inbound SMS on the messaging service. A STOP reply
+      // withdraws SMS consent (Twilio itself blocks further sends to that
+      // number). The signature proves the request came from Twilio.
+      method: "POST",
+      path: "/webhooks/twilio",
+      handler: async (req) => {
+        const token = process.env.TWILIO_AUTH_TOKEN;
+        const url = process.env.TWILIO_WEBHOOK_URL;
+        if (!token || !url) throw notFound("Webhook not configured");
+        const form = new URLSearchParams(req.body ?? "");
+        if (!twilioSignatureValid(req.headers["x-twilio-signature"], url, form, token)) throw new ApiError(403, "Forbidden");
+        const word = (form.get("Body") ?? "").trim().toUpperCase();
+        const isStop = form.get("OptOutType") === "STOP" || STOP_WORDS.has(word);
+        const from = form.get("From");
+        if (isStop && from && /^\+44\d{9,10}$/.test(from)) {
+          await eventBus().put(unsubscribeRecord({ channel: "sms", phone: from, via: "twilio", key: form.get("MessageSid") ?? `${from}|${word}` }));
+        }
+        // No reply text: Twilio sends its own opt-out confirmation.
+        return { status: 204 };
       },
     },
   ];

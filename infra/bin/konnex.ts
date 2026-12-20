@@ -20,6 +20,9 @@ const version: string = app.node.tryGetContext('version') ?? 'local';
 //   -c storefrontUrl=https://main.xxxx.amplifyapp.com -c orderEmailFrom=orders@konnex.co.uk
 const storefrontUrl: string | undefined = app.node.tryGetContext('storefrontUrl');
 const orderEmailFrom: string | undefined = app.node.tryGetContext('orderEmailFrom');
+// Phase 4: -c salesforceEventBus=aws.partner/salesforce.com/<org id>/<relay id>
+// (deploy.yml passes it per stage from SALESFORCE_EVENT_BUS_<STAGE>).
+const salesforceEventBus: string | undefined = app.node.tryGetContext('salesforceEventBus');
 
 const foundation = new FoundationStack(app, 'Konnex-Foundation', {
   env,
@@ -55,6 +58,7 @@ for (const stage of konnex.stages) {
     storefrontUrl,
     orderEmailFrom,
     alertEmail,
+    salesforceEventBus,
   });
   applyProjectTags(stack, stage);
 }

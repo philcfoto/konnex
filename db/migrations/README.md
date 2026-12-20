@@ -17,6 +17,7 @@ locally, `scripts/db-reset.sh` rebuilds everything from nothing.
 | `0009_analytics.sql` | `product_event` (partitioned) and the `analytics` reporting views |
 | `0010_signup.sql` | `signup`: marketing sign-ups that hold the welcome code before a customer exists |
 | `0011_api.sql` | `orders.view_token`: random token needed to view, pay for or replace an order through the API |
+| `0012_crm_sync.sql` | `crm_case` (copy of Salesforce cases), `signup.reminder_sent_at` for the welcome SMS reminder, issue index |
 
 Rules: money in integer pence, `timestamptz` everywhere, foreign keys on
 every reference, checks on every enum-like column, soft delete on customers

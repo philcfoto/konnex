@@ -93,6 +93,8 @@ describe('functions: two zones (ADR 0009)', () => {
       const policy = policyFor(dev, fn.id);
       expect(policy).not.toContain('rds-db:connect');
       expect(policy).toContain('parameter/konnex/dev');
+      expect(policy).toContain('parameter/konnex/dev/');
+      expect(policy).not.toContain('parameter/konnex/demo');
     }
   });
 

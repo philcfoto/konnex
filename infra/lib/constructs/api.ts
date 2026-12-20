@@ -146,7 +146,12 @@ export class Api extends Construct {
         new iam.PolicyStatement({
           sid: 'ReadThirdPartyKeys',
           actions: ['ssm:GetParametersByPath'],
-          resources: [`arn:${Aws.PARTITION}:ssm:${Aws.REGION}:${Aws.ACCOUNT_ID}:parameter${secretsPath.replace(/\/$/, '')}`],
+          // SSM authorises GetParametersByPath against the path exactly as the
+          // caller passes it, trailing slash included (/konnex/demo/), so
+          // allow both spellings of this stage's path and nothing else.
+          resources: [secretsPath, secretsPath.replace(/\/$/, '')].map(
+            (p) => `arn:${Aws.PARTITION}:ssm:${Aws.REGION}:${Aws.ACCOUNT_ID}:parameter${p}`,
+          ),
         }),
       );
       fn.addToRolePolicy(

@@ -20,3 +20,6 @@ __pycache__/
 next-env.d.ts
 *.tsbuildinfo
 !.env.example
+
+# Amplify (Gen 3) build output
+.amplify/

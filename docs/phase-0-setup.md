@@ -114,8 +114,8 @@ touches it (ADR 0003).
 3. If **DNSSEC** is on at the registrar, turn it off first.
 4. Replace the existing nameservers with the four from step 4, without the
    trailing dot. Save.
-5. Check it worked, in CloudShell. Changes for .co.uk usually show within an
-   hour, but allow up to 48:
+5. Check it worked from Terminal on your own computer (CloudShell has no
+   `dig`). Changes for .co.uk usually show within an hour, but allow up to 48:
 
    ```bash
    dig NS konnex.co.uk +short

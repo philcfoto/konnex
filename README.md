@@ -14,7 +14,7 @@ advertising and analytics, on AWS, as code.
 | --- | --- | --- |
 | 0 | Foundations: account, guardrails, DNS, certificates, keyless CI | In progress |
 | 1 | Data and catalogue: schema, seed of 100 products and 2,500 customers, analytics views | Built locally ([docs](docs/phase-1-database.md)) |
-| 2 | Storefront: Next.js, search, Core Web Vitals and WCAG 2.2 AA in CI | Not started |
+| 2 | Storefront: Next.js, search, Core Web Vitals and WCAG 2.2 AA in CI | Built locally ([apps/web](apps/web/README.md)): catalogue, search, basket, Stripe test checkout, welcome offer, GA4 dataLayer |
 | 3 | Checkout and payments: Cognito, Stripe test mode, event outbox | Not started |
 | 4 | CRM and marketing: console, RFM segments, SES and Twilio flows | Not started |
 | 5 | Advertising and analytics: consent, GA4, Meta CAPI, Merchant feed | Not started |
@@ -33,7 +33,7 @@ deploys and destroys from GitHub Actions with no stored AWS keys (ADR 0003).
 
 ```
 infra/          AWS CDK app (TypeScript): stacks, guardrail aspects, tests
-apps/           Next.js storefront (phase 2)
+apps/web/       Next.js storefront (phase 2)
 services/       Lambda functions by domain (phase 1+)
 db/migrations/  Versioned SQL migrations; db/checks.sql data checks
 seed/           Deterministic synthetic data generator (Python + Faker)
@@ -81,6 +81,10 @@ npm run synth     # runs cdk-nag and the guardrails
 # Database (needs psql and Python 3.12+)
 pip install -r seed/requirements.txt
 DATABASE_URL=postgres://postgres@localhost:5432/konnex npm run db:reset
+
+# Storefront (http://localhost:3000); see apps/web/README.md
+cp apps/web/.env.example apps/web/.env.local
+npm run dev
 ```
 
 ## Setting up a fresh account

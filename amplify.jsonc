@@ -1,0 +1,15 @@
+// AWS Amplify (Gen 3) build settings for the storefront. Amplify reads this
+// from the repository root, which is also the npm workspace root, so the
+// install covers every workspace and the build runs inside apps/web.
+// (amplify.yml is the equivalent for classic Amplify Hosting.)
+{
+  "name": "konnex",
+  "deploy": {
+    "install": "npm ci",
+    // The server-side variables the storefront reads (see apps/web/.env.example)
+    // are also written to .env.production so `next build` and the server see
+    // them however Amplify passes variables through.
+    "build": "env | grep -E '^(KONNEX_API_URL|COGNITO_|REVALIDATE_SECRET|NEXT_PUBLIC_)' > apps/web/.env.production; cd apps/web && npx adapter-nextjs build",
+    "output_directory": "apps/web/.amplify"
+  }
+}

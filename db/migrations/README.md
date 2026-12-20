@@ -15,6 +15,8 @@ locally, `scripts/db-reset.sh` rebuilds everything from nothing.
 | `0007_integration.sql` | `external_ref` ID map and `integration_issue` drift log |
 | `0008_crm_functions.sql` | RFM segments and `refresh_customer_metrics(as_of)` |
 | `0009_analytics.sql` | `product_event` (partitioned) and the `analytics` reporting views |
+| `0010_signup.sql` | `signup`: marketing sign-ups that hold the welcome code before a customer exists |
+| `0011_api.sql` | `orders.view_token`: random token needed to view, pay for or replace an order through the API |
 
 Rules: money in integer pence, `timestamptz` everywhere, foreign keys on
 every reference, checks on every enum-like column, soft delete on customers

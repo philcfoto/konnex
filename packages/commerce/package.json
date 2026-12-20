@@ -1,0 +1,21 @@
+{
+  "name": "@konnex/commerce",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pricing rules and shared types used by both the storefront and the API.",
+  "type": "module",
+  "exports": {
+    "./pricing": "./src/pricing.ts",
+    "./types": "./src/types.ts",
+    "./dev-auth": "./src/dev-auth.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^5",
+    "vitest": "^5.1.2",
+    "@types/node": "^22.20.8"
+  }
+}

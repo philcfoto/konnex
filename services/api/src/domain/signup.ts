@@ -1,18 +1,17 @@
-import "server-only";
 import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import type { PoolClient } from "pg";
-import { query, tx } from "./db";
-import {
-  klaviyoEnabled, klaviyoSubscribe, twilioCheckVerify, twilioMessagingEnabled, twilioSend, twilioStartVerify,
-  twilioVerifyEnabled,
-} from "./integrations";
+import { query, tx } from "../platform/db";
+
+// The database half of the welcome offer. Klaviyo and Twilio calls happen in
+// the edge function (outside the VPC), which calls these commands before or
+// after them; in stub mode these do everything the provider would.
 
 export type SignupSource = "welcome_popup" | "hero_form";
 
 export type SignupResult =
   | { status: "pending_email"; ref: string; provider: "klaviyo" | "stub" }
   | { status: "pending_sms"; ref: string; provider: "twilio" | "stub"; demoOtp?: string }
-  | { status: "active"; code: string | null; provider: string; note?: string }
+  | { status: "active"; code: string | null; provider: string; note?: string; phone?: string }
   | { status: "error"; message: string };
 
 const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // same alphabet as the seed
@@ -54,8 +53,7 @@ async function issueCode(c: PoolClient, signupId: string, email: string | null):
   throw new Error("Could not issue a unique code");
 }
 
-export async function startEmailSignup(email: string, source: SignupSource): Promise<SignupResult> {
-  const provider = klaviyoEnabled() ? "klaviyo" : "stub";
+export async function startEmailSignup(email: string, source: SignupSource, provider: "klaviyo" | "stub"): Promise<SignupResult> {
   const row = await query<{ id: string; signup_ref: string; status: string }>(
     `INSERT INTO signup (channel, email, source, provider) VALUES ('email', $1, $2, $3)
      ON CONFLICT (email) WHERE channel = 'email' DO UPDATE SET email = EXCLUDED.email
@@ -64,7 +62,6 @@ export async function startEmailSignup(email: string, source: SignupSource): Pro
   if (s.status === "confirmed") {
     return { status: "active", code: await existingCode(null, s.id), provider, note: "You're already subscribed." };
   }
-  if (provider === "klaviyo") await klaviyoSubscribe(email, source);
   return { status: "pending_email", ref: s.signup_ref, provider };
 }
 
@@ -72,7 +69,7 @@ export async function startEmailSignup(email: string, source: SignupSource): Pro
  * Double opt-in confirmed. In stub mode the demo inbox calls this; with
  * Klaviyo, its webhook does (authenticated with KLAVIYO_WEBHOOK_SECRET).
  */
-export async function confirmEmail(ref: string): Promise<SignupResult> {
+export async function confirmEmail(ref: string, provider: "klaviyo" | "stub"): Promise<SignupResult> {
   return tx(async (c) => {
     const r = await c.query<{ id: string; email: string; status: string }>(
       `SELECT id, email::text, status FROM signup WHERE signup_ref = $1 AND channel = 'email' FOR UPDATE`, [ref]);
@@ -90,31 +87,42 @@ export async function confirmEmail(ref: string): Promise<SignupResult> {
          VALUES ('consent', $1, 'signup.confirmed', jsonb_build_object('channel', 'email', 'signup_ref', $1::text))`, [ref]);
     }
     const issued = await issueCode(c, s.id, s.email);
-    return { status: "active", code: issued.code, provider: klaviyoEnabled() ? "klaviyo" : "stub", note: issued.note };
+    return { status: "active", code: issued.code, provider, note: issued.note };
   });
 }
 
-export async function startSmsSignup(phone: string, source: SignupSource): Promise<SignupResult> {
-  const provider = twilioVerifyEnabled() ? "twilio" : "stub";
+export async function startSmsSignup(phone: string, source: SignupSource, provider: "twilio" | "stub"): Promise<SignupResult> {
   const otp = provider === "stub" ? String(randomInt(100000, 1000000)) : null;
   const row = await query<{ id: string; signup_ref: string; status: string }>(
     `INSERT INTO signup (channel, phone_e164, source, provider, otp_hash, otp_expires_at)
      VALUES ('sms', $1, $2, $3, $4, now() + interval '10 minutes')
      ON CONFLICT (phone_e164) WHERE channel = 'sms'
-       DO UPDATE SET otp_hash = EXCLUDED.otp_hash, otp_expires_at = EXCLUDED.otp_expires_at, otp_attempts = 0
+       DO UPDATE SET otp_hash = EXCLUDED.otp_hash, otp_expires_at = EXCLUDED.otp_expires_at, otp_attempts = 0,
+                     provider = EXCLUDED.provider
        WHERE signup.status = 'pending'
      RETURNING id, signup_ref, status`, [phone, source, provider, otp ? hash(otp) : null]);
   if (!row[0]) {
     const s = await query<{ id: string }>(`SELECT id FROM signup WHERE phone_e164 = $1 AND channel = 'sms'`, [phone]);
     return { status: "active", code: await existingCode(null, s[0].id), provider, note: "That number is already signed up." };
   }
-  if (provider === "twilio") await twilioStartVerify(phone);
   // Stub mode shows the code on a demo phone, as Twilio would text it.
   return { status: "pending_sms", ref: row[0].signup_ref, provider, ...(otp ? { demoOtp: otp } : {}) };
 }
 
-export async function verifySms(ref: string, otp: string): Promise<SignupResult> {
-  const out = await tx(async (c): Promise<SignupResult & { phone?: string }> => {
+/** What the edge function needs before asking Twilio Verify to check a code. */
+export async function smsSignupInfo(ref: string): Promise<{ phone: string; provider: string; status: string; attempts: number } | null> {
+  const r = await query<{ phone_e164: string; provider: string; status: string; otp_attempts: number }>(
+    `SELECT phone_e164, provider, status, otp_attempts FROM signup WHERE signup_ref = $1 AND channel = 'sms'`, [ref]);
+  return r[0] ? { phone: r[0].phone_e164, provider: r[0].provider, status: r[0].status, attempts: r[0].otp_attempts } : null;
+}
+
+/**
+ * Checks the code (stub: against the stored hash; Twilio: the edge function
+ * passes Twilio Verify's verdict) and issues the welcome code once proved.
+ * The welcome SMS is sent by the edge function after this commits.
+ */
+export async function verifySms(ref: string, otp: string, providerVerdict: boolean | null): Promise<SignupResult> {
+  return tx(async (c): Promise<SignupResult> => {
     const r = await c.query<{ id: string; phone_e164: string; status: string; provider: string; otp_hash: string | null; expired: boolean; otp_attempts: number }>(
       `SELECT id, phone_e164, status, provider, otp_hash, otp_expires_at < now() AS expired, otp_attempts
          FROM signup WHERE signup_ref = $1 AND channel = 'sms' FOR UPDATE`, [ref]);
@@ -124,7 +132,7 @@ export async function verifySms(ref: string, otp: string): Promise<SignupResult>
       if (s.otp_attempts >= 5) return { status: "error", message: "Too many attempts. Request a new code." };
       let ok: boolean;
       if (s.provider === "twilio") {
-        ok = await twilioCheckVerify(s.phone_e164, otp);
+        ok = providerVerdict === true;
       } else {
         const a = Buffer.from(hash(otp)), b = Buffer.from(s.otp_hash ?? "");
         ok = !s.expired && a.length === b.length && timingSafeEqual(a, b);
@@ -142,11 +150,4 @@ export async function verifySms(ref: string, otp: string): Promise<SignupResult>
     const issued = await issueCode(c, s.id, null);
     return { status: "active", code: issued.code, provider: s.provider, phone: s.phone_e164 };
   });
-  // Sent after commit, so a Twilio outage never loses the confirmed sign-up.
-  if (out.status === "active" && out.code && out.phone && twilioMessagingEnabled()) {
-    await twilioSend(out.phone, `Konnex: your 10% code is ${out.code}. One use, first order, 30 days. Reply STOP to opt out.`)
-      .catch((e) => console.error("twilio send failed", e));
-  }
-  if (out.status === "active") return { status: "active", code: out.code, provider: out.provider, note: out.note };
-  return out;
 }

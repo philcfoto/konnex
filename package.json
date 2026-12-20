@@ -9,7 +9,9 @@
   },
   "workspaces": [
     "infra",
-    "apps/web"
+    "apps/web",
+    "services/api",
+    "packages/commerce"
   ],
   "scripts": {
     "lint": "npm run lint --workspaces --if-present",
@@ -18,6 +20,7 @@
     "synth": "npm run synth -w infra",
     "db:reset": "scripts/db-reset.sh",
     "seed": "python3 seed/generate.py",
-    "dev": "npm run dev -w apps/web"
+    "dev": "scripts/dev.sh",
+    "api": "npm run dev -w services/api"
   }
 }

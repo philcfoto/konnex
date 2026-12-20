@@ -15,7 +15,7 @@ advertising and analytics, on AWS, as code.
 | 0 | Foundations: account, guardrails, DNS, certificates, keyless CI | In progress |
 | 1 | Data and catalogue: schema, seed of 100 products and 2,500 customers, analytics views | Built locally ([docs](docs/phase-1-database.md)) |
 | 2 | Storefront: Next.js, search, Core Web Vitals and WCAG 2.2 AA in CI | Built locally ([apps/web](apps/web/README.md)): catalogue, search, basket, Stripe test checkout, welcome offer, GA4 dataLayer |
-| 3 | Checkout and payments: Cognito, Stripe test mode, event outbox | Not started |
+| 3 | Checkout and payments: Cognito, Stripe test mode, event outbox | Built and tested locally ([services/api](services/api/README.md), [setup](docs/phase-3-setup.md)): HTTP API in two zones, RDS with IAM auth, DynamoDB event table, Cognito sign-in, order emails; the storefront now runs on the API |
 | 4 | CRM and marketing: console, RFM segments, SES and Twilio flows | Not started |
 | 5 | Advertising and analytics: consent, GA4, Meta CAPI, Merchant feed | Not started |
 | 6 | Hardening and demo: alarms, load test, Well-Architected review | Not started |
@@ -33,8 +33,9 @@ deploys and destroys from GitHub Actions with no stored AWS keys (ADR 0003).
 
 ```
 infra/          AWS CDK app (TypeScript): stacks, guardrail aspects, tests
-apps/web/       Next.js storefront (phase 2)
-services/       Lambda functions by domain (phase 1+)
+apps/web/       Next.js storefront (phase 2), a backend-for-frontend over the API
+services/api/   The Konnex API: Lambda handlers, routes, domain logic (phase 3)
+packages/       Code shared by the API and the storefront (pricing rules, types)
 db/migrations/  Versioned SQL migrations; db/checks.sql data checks
 seed/           Deterministic synthetic data generator (Python + Faker)
 docs/adr/       Architecture decision records
@@ -49,7 +50,7 @@ scripts/        CI helpers
 | `Konnex-Foundation` | eu-west-2 | Hand, once | GitHub OIDC provider and roles, AWS Budgets alerts, konnex.co.uk hosted zone |
 | `Konnex-Certificate` | eu-west-2 | CI | Apex + wildcard ACM certificate for regional services |
 | `Konnex-EdgeCertificate` | us-east-1 | CI | Apex + wildcard ACM certificate for CloudFront |
-| `Konnex-dev-App` | eu-west-2 | CI; destroyed nightly | The application (a marker stack in phase 0) |
+| `Konnex-dev-App` | eu-west-2 | CI; destroyed nightly | The application: VPC (no NAT), RDS PostgreSQL, Cognito, HTTP API and functions, DynamoDB event table, alarms |
 | `Konnex-demo-App` | eu-west-2 | CI | The application |
 
 ## Guardrails built into synth
@@ -65,7 +66,7 @@ scripts/        CI helpers
 
 | Workflow | Trigger | Does |
 | --- | --- | --- |
-| CI | Every PR and push to `main` | Lint, type check, unit tests, `cdk synth` (with cdk-nag); on PRs, a read-only `cdk diff` posted as a comment |
+| CI | Every PR and push to `main` | Lint, type check, unit tests, `cdk synth` (with cdk-nag); database rebuild and checks; API integration tests and a full checkout through the storefront against the local API; on PRs, a read-only `cdk diff` posted as a comment |
 | Deploy | Push to `main`, or by hand | Deploys certificates and dev, then demo, and checks the deployed version |
 | Destroy | Nightly at 02:00 UTC (dev), or by hand | Tears a stage down |
 | Phase 0 gate | By hand | Deploys dev, verifies it, destroys it |
@@ -82,11 +83,13 @@ npm run synth     # runs cdk-nag and the guardrails
 pip install -r seed/requirements.txt
 DATABASE_URL=postgres://postgres@localhost:5432/konnex npm run db:reset
 
-# Storefront (http://localhost:3000); see apps/web/README.md
+# API (:4000) and storefront (http://localhost:3000); see services/api/README.md
+cp services/api/.env.example services/api/.env.local
 cp apps/web/.env.example apps/web/.env.local
+npm run migrate -w services/api
 npm run dev
 ```
 
 ## Setting up a fresh account
 
-See [docs/phase-0-setup.md](docs/phase-0-setup.md).
+See [docs/phase-0-setup.md](docs/phase-0-setup.md), then [docs/phase-3-setup.md](docs/phase-3-setup.md) for the API, demo data and integration keys.

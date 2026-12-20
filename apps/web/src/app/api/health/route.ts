@@ -1,24 +1,20 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
-import { klaviyoEnabled, twilioVerifyEnabled } from "@/lib/integrations";
-import { paymentMode } from "@/lib/stripe";
+import { api } from "@/lib/api";
 
 /** Health and integration modes, for the deploy check and the architect view. */
 export async function GET() {
-  const [db] = await query<{ products: number; migration: string }>(
-    `SELECT (SELECT count(*)::int FROM product WHERE status = 'live') AS products,
-            (SELECT max(version) FROM schema_migration) AS migration`);
+  const [data, integrations] = await Promise.all([
+    api<{ ok: boolean; runtime: string; version: string; db: { products: number; migration: string } }>("/health"),
+    api<Record<string, string>>("/health/integrations"),
+  ]);
   return NextResponse.json(
     {
-      ok: true,
+      ok: data.ok,
       version: process.env.NEXT_PUBLIC_VERSION ?? "local",
-      db,
-      integrations: {
-        payments: paymentMode(),
-        klaviyo: klaviyoEnabled() ? "live" : "stub",
-        twilio: twilioVerifyEnabled() ? "live" : "stub",
-        gtm: process.env.NEXT_PUBLIC_GTM_ID ? "on" : "dataLayer only",
-      },
+      api: { runtime: data.runtime, version: data.version, url: process.env.KONNEX_API_URL ?? "http://localhost:4000" },
+      db: data.db,
+      integrations: { ...integrations, gtm: process.env.NEXT_PUBLIC_GTM_ID ? "on" : "dataLayer only" },
+      auth: process.env.COGNITO_DOMAIN ? "cognito" : "demo sign-in",
     },
     { headers: { "cache-control": "no-store" } },
   );

@@ -16,6 +16,7 @@
     ]
   },
   "context": {
+    "hostedZoneId": "Z07670411JE70O2TREE7S",
     "@aws-cdk/core:target-partitions": [
       "aws"
     ],

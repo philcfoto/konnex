@@ -15,6 +15,8 @@ const env = { account, region: konnex.region };
 //   npx cdk deploy Konnex-Foundation -c alertEmail=you@example.com
 const alertEmail: string | undefined = app.node.tryGetContext('alertEmail');
 const hostedZoneId: string | undefined = app.node.tryGetContext('hostedZoneId');
+const edgeCertificateContext: unknown = app.node.tryGetContext('edgeCertificate');
+const edgeCertificate = edgeCertificateContext === true || edgeCertificateContext === 'true';
 const version: string = app.node.tryGetContext('version') ?? 'local';
 // Optional per-stage settings, also context so nothing personal is committed:
 //   -c storefrontUrl=https://main.xxxx.amplifyapp.com -c orderEmailFrom=orders@konnex.co.uk
@@ -42,11 +44,17 @@ if (hostedZoneId) {
     description: 'Konnex: konnex.co.uk certificate for regional services (API Gateway)',
     hostedZoneId,
   });
-  new CertificateStack(app, 'Konnex-EdgeCertificate', {
-    env: { account, region: konnex.edgeRegion },
-    description: 'Konnex: konnex.co.uk certificate for CloudFront',
-    hostedZoneId,
-  });
+  // CloudFront only takes certificates from us-east-1, and some accounts
+  // (Phil's included) have us-east-1 blocked by an organisation policy.
+  // Nothing uses this certificate yet (Amplify issues its own for the
+  // storefront), so it is opt-in: -c edgeCertificate=true, or set it in cdk.json.
+  if (edgeCertificate) {
+    new CertificateStack(app, 'Konnex-EdgeCertificate', {
+      env: { account, region: konnex.edgeRegion },
+      description: 'Konnex: konnex.co.uk certificate for CloudFront',
+      hostedZoneId,
+    });
+  }
 }
 
 for (const stage of konnex.stages) {

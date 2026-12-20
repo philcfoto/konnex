@@ -76,12 +76,19 @@ node --version
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.3/install.sh | bash
 source ~/.bashrc && nvm install 22
 
-git clone https://github.com/philcfoto/konnex.git
-cd konnex && npm ci && cd infra
+# CloudShell's home folder is only 1 GB, which the full install overflows.
+# Work in /tmp (bigger, but wiped when CloudShell closes; just clone again)
+# and install only the workspaces CDK needs.
+cd /tmp && git clone https://github.com/philcfoto/konnex.git
+cd /tmp/konnex && npm ci --cache /tmp/npm-cache -w infra -w services/api -w packages/commerce
+cd infra
 
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-# One-off: creates the CDK deployment roles and asset buckets in both regions.
-npx cdk bootstrap aws://$ACCOUNT/eu-west-2 aws://$ACCOUNT/us-east-1
+# One-off: creates the CDK deployment roles and asset buckets.
+npx cdk bootstrap aws://$ACCOUNT/eu-west-2
+# Only if you will use the CloudFront certificate (-c edgeCertificate=true).
+# Some accounts block us-east-1 with an organisation policy; skip it there.
+npx cdk bootstrap aws://$ACCOUNT/us-east-1
 
 # Creates the GitHub OIDC roles, the budget alerts and the hosted zone.
 # Use the email address you want budget alerts sent to.
@@ -132,8 +139,10 @@ this variable exists, the deploy workflows skip themselves instead of failing.
 
 1. Send Claude the **HostedZoneId** from step 4. Claude adds it to
    `infra/cdk.json` in a pull request (it is not sensitive). When you merge
-   it, the Deploy workflow creates the konnex.co.uk certificates and the dev
-   and demo stacks.
+   it, the Deploy workflow creates the konnex.co.uk certificate (eu-west-2)
+   and the dev and demo stacks. The us-east-1 CloudFront certificate is
+   opt-in with context `edgeCertificate=true`, because nothing uses it yet:
+   Amplify issues its own certificate for the storefront.
 2. In the repo, **Actions > Phase 0 gate (deploy, verify, destroy) > Run
    workflow**. Green means the gate is passed: a stack deployed from CI,
    reported the right version and was destroyed cleanly.

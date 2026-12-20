@@ -8,7 +8,8 @@
     "node": ">=22"
   },
   "workspaces": [
-    "infra"
+    "infra",
+    "apps/web"
   ],
   "scripts": {
     "lint": "npm run lint --workspaces --if-present",
@@ -16,6 +17,7 @@
     "test": "npm run test --workspaces --if-present",
     "synth": "npm run synth -w infra",
     "db:reset": "scripts/db-reset.sh",
-    "seed": "python3 seed/generate.py"
+    "seed": "python3 seed/generate.py",
+    "dev": "npm run dev -w apps/web"
   }
 }

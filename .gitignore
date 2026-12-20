@@ -14,3 +14,9 @@ infra/outputs.json
 seed/out/
 __pycache__/
 .pytest_cache/
+
+# Next.js
+.next/
+next-env.d.ts
+*.tsbuildinfo
+!.env.example

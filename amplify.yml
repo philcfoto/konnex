@@ -1,0 +1,26 @@
+# Amplify Hosting build for the storefront (monorepo: app root apps/web).
+# Set AMPLIFY_MONOREPO_APP_ROOT=apps/web and the environment variables
+# from apps/web/.env.example in the Amplify console. See ADR 0008: until
+# the phase 3 data API exists, DATABASE_URL must point at a database the
+# build and the SSR compute can reach.
+version: 1
+applications:
+  - appRoot: apps/web
+    frontend:
+      phases:
+        preBuild:
+          commands:
+            - nvm use 22
+            - cd ../.. && npm ci && cd apps/web
+        build:
+          commands:
+            - env | grep -E '^(DATABASE_URL|STRIPE_|KLAVIYO_|TWILIO_|NEXT_PUBLIC_)' >> .env.production
+            - npm run build
+      artifacts:
+        baseDirectory: .next
+        files:
+          - "**/*"
+      cache:
+        paths:
+          - .next/cache/**/*
+          - ../../node_modules/**/*

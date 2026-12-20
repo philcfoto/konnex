@@ -13,6 +13,12 @@ export const konnex = {
   github: {
     owner: 'philcfoto',
     repo: 'konnex',
+    /**
+     * Immutable GitHub IDs. Repos created after 15 July 2026 get OIDC subjects
+     * like repo:owner@<ownerId>/repo@<repoId>:..., so the roles trust both forms.
+     */
+    ownerId: 235701730,
+    repoId: 1503816269,
     defaultBranch: 'main',
   },
   /** Two stages from the same code; dev is torn down nightly. */

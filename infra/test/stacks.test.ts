@@ -30,7 +30,10 @@ describe('FoundationStack', () => {
             Action: 'sts:AssumeRoleWithWebIdentity',
             Condition: {
               StringEquals: { 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com' },
-              StringLike: { 'token.actions.githubusercontent.com:sub': ['repo:philcfoto/konnex:ref:refs/heads/main'] },
+              StringLike: { 'token.actions.githubusercontent.com:sub': [
+                'repo:philcfoto/konnex:ref:refs/heads/main',
+                'repo:philcfoto@235701730/konnex@1503816269:ref:refs/heads/main',
+              ] },
             },
           }),
         ],
@@ -45,7 +48,10 @@ describe('FoundationStack', () => {
         Statement: [
           Match.objectLike({
             Condition: Match.objectLike({
-              StringLike: { 'token.actions.githubusercontent.com:sub': ['repo:philcfoto/konnex:pull_request'] },
+              StringLike: { 'token.actions.githubusercontent.com:sub': [
+                'repo:philcfoto/konnex:pull_request',
+                'repo:philcfoto@235701730/konnex@1503816269:pull_request',
+              ] },
             }),
           }),
         ],

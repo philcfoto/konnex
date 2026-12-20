@@ -22,8 +22,11 @@ export class FoundationStack extends Stack {
   constructor(scope: Construct, id: string, props: FoundationStackProps) {
     super(scope, id, props);
 
-    const { owner, repo, defaultBranch } = konnex.github;
-    const repoSub = `repo:${owner}/${repo}`;
+    const { owner, repo, ownerId, repoId, defaultBranch } = konnex.github;
+    // GitHub's legacy subject and the immutable-ID subject that repos created
+    // after 15 July 2026 use by default (github.blog changelog 2026-04-23).
+    const repoSubs = [`repo:${owner}/${repo}`, `repo:${owner}@${ownerId}/${repo}@${repoId}`];
+    const subs = (suffix: string) => repoSubs.map((r) => `${r}:${suffix}`);
 
     // ---- GitHub Actions OIDC -------------------------------------------
     const github = new iam.OidcProviderNative(this, 'GitHubOidc', {
@@ -54,7 +57,7 @@ export class FoundationStack extends Stack {
     const deployRole = new iam.Role(this, 'GitHubDeployRole', {
       roleName: 'konnex-github-deploy',
       description: 'Assumed by GitHub Actions on the default branch to run cdk deploy/destroy',
-      assumedBy: trust([`${repoSub}:ref:refs/heads/${defaultBranch}`]),
+      assumedBy: trust(subs(`ref:refs/heads/${defaultBranch}`)),
       maxSessionDuration: Duration.hours(1),
     });
     deployRole.addToPolicy(
@@ -70,7 +73,7 @@ export class FoundationStack extends Stack {
     const planRole = new iam.Role(this, 'GitHubPlanRole', {
       roleName: 'konnex-github-plan',
       description: 'Assumed by GitHub Actions on pull requests to run cdk diff (read-only)',
-      assumedBy: trust([`${repoSub}:pull_request`]),
+      assumedBy: trust(subs('pull_request')),
       maxSessionDuration: Duration.hours(1),
     });
     planRole.addToPolicy(

@@ -10,9 +10,9 @@ export default function BasketPage() {
       <ArchInfo
         route="/basket"
         mode="client"
-        data="GET and POST /api/basket: basket and basket_line rows in PostgreSQL"
+        data="GET and POST /api/basket -> Konnex API /basket: basket and basket_line rows in PostgreSQL"
         cache="Never cached: personal data"
-        why="The basket is personal, so the page is a static shell and the basket loads in the browser. Guests get an httpOnly basket cookie; when Cognito arrives in phase 3 it links to the customer so it follows them across devices."
+        why="The basket is personal, so the page is a static shell and the basket loads in the browser. Guests get an httpOnly basket cookie; the basket lives in PostgreSQL behind the API (data function in the VPC)."
       />
       <BasketView />
     </>

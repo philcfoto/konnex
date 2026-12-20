@@ -1,0 +1,43 @@
+{
+  "name": "@konnex/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Konnex API: the Lambda functions behind API Gateway, runnable locally as one HTTP server.",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file-if-exists=.env.local src/local/server.ts",
+    "start": "tsx --env-file-if-exists=.env.local src/local/server.ts",
+    "migrate": "tsx src/local/migrate.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "^3.940.0",
+    "@aws-sdk/client-lambda": "^3.940.0",
+    "@aws-sdk/client-s3": "^3.940.0",
+    "@aws-sdk/client-secrets-manager": "^3.940.0",
+    "@aws-sdk/client-sesv2": "^3.940.0",
+    "@aws-sdk/client-ssm": "^3.940.0",
+    "@aws-sdk/lib-dynamodb": "^3.940.0",
+    "@aws-sdk/rds-signer": "^3.940.0",
+    "@aws-sdk/util-dynamodb": "^3.940.0",
+    "@konnex/commerce": "*",
+    "pg": "^8.23.1",
+    "pg-copy-streams": "^7.0.0",
+    "stripe": "^23.4.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/aws-lambda": "^8.10.160",
+    "@types/node": "^22.20.8",
+    "@types/pg": "^8.23.1",
+    "@types/pg-copy-streams": "^1.2.5",
+    "eslint": "^9.39.5",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

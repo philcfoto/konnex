@@ -20,6 +20,10 @@ export const konnex = {
   /** Forecast-spend alert thresholds in USD (blueprint guardrails). */
   budgetAlertsUsd: [5, 20, 50],
   logRetentionDays: 7,
+  /** API Gateway throttling for the whole API: protects the micro database. */
+  apiThrottle: { rateLimit: 20, burstLimit: 40 },
+  /** The database login the API functions use (IAM authentication, no password). */
+  apiDbUser: 'konnex_api',
   /** Default CDK bootstrap qualifier; the GitHub roles may only assume these roles. */
   cdkQualifier: 'hnb659fds',
 } as const;

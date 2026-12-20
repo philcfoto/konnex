@@ -1,0 +1,80 @@
+{
+  "$comment": "Routes each function serves. CDK wires API Gateway from this file; services/api/test/manifest.test.ts fails if it drifts from routes/data.ts or routes/edge.ts.",
+  "dataApi": [
+    {
+      "method": "GET",
+      "path": "/health"
+    },
+    {
+      "method": "GET",
+      "path": "/catalogue"
+    },
+    {
+      "method": "GET",
+      "path": "/search"
+    },
+    {
+      "method": "GET",
+      "path": "/stock/{slug}"
+    },
+    {
+      "method": "GET",
+      "path": "/basket"
+    },
+    {
+      "method": "POST",
+      "path": "/basket/lines"
+    },
+    {
+      "method": "POST",
+      "path": "/discount/check"
+    },
+    {
+      "method": "POST",
+      "path": "/events"
+    },
+    {
+      "method": "GET",
+      "path": "/orders/{number}"
+    },
+    {
+      "method": "GET",
+      "path": "/account",
+      "auth": true
+    }
+  ],
+  "edgeApi": [
+    {
+      "method": "GET",
+      "path": "/health/integrations"
+    },
+    {
+      "method": "POST",
+      "path": "/checkout"
+    },
+    {
+      "method": "POST",
+      "path": "/checkout/simulate"
+    },
+    {
+      "method": "POST",
+      "path": "/checkout/confirm"
+    },
+    {
+      "method": "POST",
+      "path": "/webhooks/stripe"
+    },
+    {
+      "method": "POST",
+      "path": "/signup"
+    },
+    {
+      "method": "POST",
+      "path": "/signup/verify"
+    },
+    {
+      "method": "POST",
+      "path": "/signup/confirm"
+    }
+  ]
+}

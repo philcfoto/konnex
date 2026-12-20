@@ -16,6 +16,10 @@ const env = { account, region: konnex.region };
 const alertEmail: string | undefined = app.node.tryGetContext('alertEmail');
 const hostedZoneId: string | undefined = app.node.tryGetContext('hostedZoneId');
 const version: string = app.node.tryGetContext('version') ?? 'local';
+// Optional per-stage settings, also context so nothing personal is committed:
+//   -c storefrontUrl=https://main.xxxx.amplifyapp.com -c orderEmailFrom=orders@konnex.co.uk
+const storefrontUrl: string | undefined = app.node.tryGetContext('storefrontUrl');
+const orderEmailFrom: string | undefined = app.node.tryGetContext('orderEmailFrom');
 
 const foundation = new FoundationStack(app, 'Konnex-Foundation', {
   env,
@@ -48,6 +52,9 @@ for (const stage of konnex.stages) {
     description: `Konnex ${stage} application stack`,
     stage,
     version,
+    storefrontUrl,
+    orderEmailFrom,
+    alertEmail,
   });
   applyProjectTags(stack, stage);
 }

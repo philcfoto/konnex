@@ -10,7 +10,7 @@ const MODE_LABEL: Record<PageArch["mode"], string> = {
   client: "Client-rendered, talks to the API",
 };
 
-type Health = { integrations: Record<string, string>; db: { products: number; migration: string } };
+type Health = { integrations: Record<string, string>; db: { products: number; migration: string }; api?: { runtime: string }; auth?: string };
 
 /** Side panel that explains what the production build does on each page. */
 export function ArchitectPanel() {
@@ -80,7 +80,11 @@ export function ArchitectPanel() {
             <h3>Integrations</h3>
             <dl>
               <dt>Payments</dt><dd>{health.integrations.payments === "stripe" ? "Stripe test mode" : "Simulated Stripe test cards"}</dd>
-              <dt>Email</dt><dd>Klaviyo ({health.integrations.klaviyo})</dd>
+              <dt>API</dt><dd>{health.api?.runtime === "aws" ? "API Gateway + Lambda (data functions in the VPC, edge outside)" : "Local API server (same routes as the Lambdas)"}</dd>
+              <dt>Events</dt><dd>{health.integrations.events === "dynamodb" ? "DynamoDB event table + streams" : "In-process event bus (stands in for DynamoDB)"}</dd>
+              <dt>Sign-in</dt><dd>{health.auth === "cognito" ? "Cognito hosted sign-in" : "Local demo sign-in"}</dd>
+              <dt>Order email</dt><dd>SES ({health.integrations.email})</dd>
+              <dt>Marketing email</dt><dd>Klaviyo ({health.integrations.klaviyo})</dd>
               <dt>SMS</dt><dd>Twilio ({health.integrations.twilio})</dd>
               <dt>Tags</dt><dd>GTM: {health.integrations.gtm}</dd>
               <dt>Database</dt><dd>PostgreSQL, {health.db.products} live products, migration {health.db.migration}</dd>

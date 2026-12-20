@@ -37,11 +37,20 @@ jobs:
           role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/konnex-github-deploy
           aws-region: eu-west-2
       - name: cdk deploy
+        env:
+          # Optional repository variables (Settings > Variables), e.g.
+          # STOREFRONT_URL_DEV=https://main.xxxx.amplifyapp.com and
+          # ORDER_EMAIL_FROM=orders@konnex.co.uk. Unset = defaults.
+          STOREFRONT_URL: ${{ vars[format('STOREFRONT_URL_{0}', matrix.stage)] }}
+          ORDER_EMAIL_FROM: ${{ vars.ORDER_EMAIL_FROM }}
         run: |
           stacks="$(scripts/ci-stacks.sh ${{ matrix.stage }})"
           echo "Deploying: $stacks"
+          extra=()
+          if [ -n "$STOREFRONT_URL" ]; then extra+=(-c "storefrontUrl=$STOREFRONT_URL"); fi
+          if [ -n "$ORDER_EMAIL_FROM" ]; then extra+=(-c "orderEmailFrom=$ORDER_EMAIL_FROM"); fi
           cd infra
-          npx cdk deploy $stacks -c version=${{ github.sha }} \
+          npx cdk deploy $stacks -c version=${{ github.sha }} "${extra[@]}" \
             --require-approval never --outputs-file outputs.json
       - name: Verify deployed version
         run: |

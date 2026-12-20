@@ -1,7 +1,6 @@
-import "server-only";
 import type { PoolClient } from "pg";
-import { query } from "./db";
-import { looksLikeWelcomeCode, normaliseCode } from "./pricing";
+import { query } from "../platform/db";
+import { looksLikeWelcomeCode, normaliseCode } from "@konnex/commerce/pricing";
 
 export type DiscountCheck =
   | { ok: true; id: number; code: string; percentOff: number }

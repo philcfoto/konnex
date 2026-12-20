@@ -1,9 +1,8 @@
-import "server-only";
 import Stripe from "stripe";
 
 // Stripe runs in test mode only. Live keys are refused outright so the demo
 // can never take a real payment. With no keys the checkout simulates
-// Stripe's test cards locally, clearly labelled.
+// Stripe's test cards, clearly labelled, through the same confirmation path.
 export type PaymentMode = "stripe" | "simulated";
 
 export function paymentMode(): PaymentMode {

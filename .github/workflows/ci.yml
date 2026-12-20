@@ -90,7 +90,19 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # The build reads the catalogue to prerender every product page.
+      # The API integration tests (orders, signed Stripe webhook, account
+      # linking, migrations) need the database, so they run here.
+      - run: npm run migrate -w services/api
+      - run: npm test -w services/api
+      # The storefront reads everything through the Konnex API; locally the
+      # API is one Node process with an in-process event bus.
+      - name: Start the local API
+        run: |
+          npm run start -w services/api > /tmp/api.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:4000/health >/dev/null && break; sleep 1; done
+          curl -sf localhost:4000/health
+      # The build reads the catalogue (through the API) to prerender every
+      # product page.
       - run: npm run build -w apps/web
       - name: Smoke test the running storefront
         run: |
@@ -102,6 +114,24 @@ jobs:
           curl -sf 'localhost:3000/search?q=jakcet' | grep -q 'Showing results for'
           curl -sf -X POST localhost:3000/api/basket -H 'content-type: application/json' \
             -d '{"sku":"KX0001-01","qty":1}' | grep -q '"sku":"KX0001-01"'
+          # Checkout end to end: basket cookie -> pending order -> simulated
+          # card -> order.paid event -> confirmation email (stub).
+          jar=$(mktemp)
+          curl -sf -c "$jar" -b "$jar" -X POST localhost:3000/api/basket -H 'content-type: application/json' \
+            -d '{"sku":"KX0001-01","qty":1}' >/dev/null
+          curl -sf -c "$jar" -b "$jar" -X POST localhost:3000/api/checkout -H 'content-type: application/json' \
+            -d '{"email":"ci.shopper@example.com","name":"Ci Shopper","line1":"1 Test Street","town":"Leeds","postcode":"LS1 1AA","shipping":"standard"}' \
+            | tee /tmp/checkout.json
+          order=$(sed -E 's/.*"orderNumber":"([^"]+)".*/\1/' /tmp/checkout.json)
+          curl -sf -c "$jar" -b "$jar" -X POST localhost:3000/api/checkout/simulate -H 'content-type: application/json' \
+            -d "{\"orderNumber\":\"$order\",\"card\":\"4242424242424242\"}" | tee /dev/stderr | grep -q '"status":"succeeded'
+          curl -sf -b "$jar" "localhost:3000/order/$order" -o /tmp/order.html
+          grep -q 'Thank you, your order is confirmed' /tmp/order.html
+          sleep 2
+          grep -q "order email (stub, not sent).*$order" /tmp/api.log
+      - name: API log
+        if: always()
+        run: cat /tmp/api.log || true
 
   diff:
     name: cdk diff (read-only)

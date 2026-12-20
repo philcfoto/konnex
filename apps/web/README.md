@@ -1,8 +1,12 @@
 # Konnex storefront
 
-Next.js 16 (App Router, Cache Components) over the phase 1 PostgreSQL
-database. Mobile first; the UX follows the prototype in the blueprint site.
-Design decisions: [ADR 0008](../../docs/adr/0008-storefront-rendering-and-data-access.md).
+Next.js 16 (App Router, Cache Components) over the Konnex API
+([services/api](../../services/api/README.md)). The storefront has no
+database connection of its own: its `/api/*` route handlers are a
+backend-for-frontend that call the API and keep the basket, order and
+sign-in cookies (httpOnly). Mobile first; the UX follows the prototype in the
+blueprint site. Design decisions: [ADR 0008](../../docs/adr/0008-storefront-rendering-and-data-access.md)
+(rendering) and [ADR 0009](../../docs/adr/0009-api-two-zones-and-event-table.md) (the API).
 
 ## Run it locally
 
@@ -10,15 +14,17 @@ Design decisions: [ADR 0008](../../docs/adr/0008-storefront-rendering-and-data-a
 # 1. Build the database (PostgreSQL 16, see docs/phase-1-database.md)
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/konnex scripts/db-reset.sh
 
-# 2. Configure and start the storefront
-cp apps/web/.env.example apps/web/.env.local   # only DATABASE_URL is required
+# 2. Configure and start the API and the storefront
+cp services/api/.env.example services/api/.env.local   # only DATABASE_URL is required
+cp apps/web/.env.example apps/web/.env.local           # defaults work locally
 npm ci
-npm run dev                                     # http://localhost:3000
+npm run migrate -w services/api
+npm run dev                  # API on :4000, storefront on http://localhost:3000
 ```
 
 `npm run build -w apps/web && npm run start -w apps/web` runs the
-production build. The build reads the catalogue from the database to
-prerender every product page, so the database must be up.
+production build. The build reads the catalogue through the API to
+prerender every product page, so the API (`npm run api`) must be up.
 
 ## What is in it
 
@@ -28,7 +34,8 @@ prerender every product page, so the database must be up.
 | Variants | Colour and size pickers, per-colour art, live stock from `/api/stock/[slug]` |
 | Search | PostgreSQL `tsvector` with prefix matching, `pg_trgm` "did you mean" (try `jakcet`) |
 | Filters | Gender, size, colour, brand, price, stock, sale and sort, all in the URL |
-| Basket | `basket` and `basket_line` rows; id in an httpOnly cookie |
+| Basket | `basket` and `basket_line` rows via the API; id in an httpOnly cookie |
+| Sign-in | Cognito hosted UI (code flow with PKCE) when `COGNITO_DOMAIN` is set, otherwise a local demo sign-in; `/account` lists your orders and links past guest orders by verified email |
 | Checkout | Order created `pending_payment` with stock reserved; Stripe Payment Element in test mode, or simulated Stripe test cards when no keys are set |
 | Payment confirmation | Stripe webhook or server-side PaymentIntent lookup, never the browser; one transaction writes payment, stock ledger, code redemption and `order.paid` to the outbox |
 | Welcome offer | Pop-up after 6 s or on exit intent (7-day suppression), email via Klaviyo double opt-in or SMS via Twilio Verify; unique single-use `KONNEX10-XXXX` code, first order only, 30 days |
@@ -48,7 +55,7 @@ prerender every product page, so the database must be up.
 
 | Service | Without keys | With keys |
 | --- | --- | --- |
-| Stripe | Simulated test cards, same confirmation path | Payment Element, PaymentIntents, webhook at `/api/stripe/webhook` (`stripe listen --forward-to localhost:3000/api/stripe/webhook`). Live keys are refused |
+| Stripe | Simulated test cards, same confirmation path | Payment Element, PaymentIntents, webhook straight to the API at `/webhooks/stripe` (`stripe listen --forward-to localhost:4000/webhooks/stripe`). Secret keys live with the API; live keys are refused |
 | Klaviyo | Demo inbox in the pop-up confirms the sign-up | Client Subscriptions API with the public key; Klaviyo's webhook confirms via `/api/signup/confirm` with `x-konnex-webhook-secret` |
 | Twilio | Demo phone shows the one-time code (hashed in `signup`) | Verify for the code, Messaging sends the welcome code (trial: verified numbers only) |
 | GTM | Events stay in `window.dataLayer` (shown in the architect view) | Container fans out to GA4, Meta and TikTok under Consent Mode v2 |
@@ -66,6 +73,8 @@ codes, consent) keep passing.
 
 ## Tests
 
-`npm test -w apps/web` runs the Vitest unit tests (pricing, delivery, VAT,
-codes, filters). CI's storefront job builds the app against a freshly
-seeded database and smoke-tests the running server.
+`npm test -w apps/web` runs the Vitest unit tests (filters); pricing,
+delivery, VAT and code rules are tested in `packages/commerce`. CI's
+storefront job starts the local API on a freshly seeded database, builds
+the app against it and smoke-tests the running server, including a full
+checkout with a simulated card and the order email.

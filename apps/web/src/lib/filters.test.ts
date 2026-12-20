@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { featuresFrom } from "./features";
 import { applyFilters, facets, readFilters, sortProducts, toQuery } from "./filters";
 import { sizeRank } from "./sizes";
 import type { Product } from "./types";
@@ -55,8 +54,5 @@ describe("filters", () => {
 describe("catalogue helpers", () => {
   it("orders letter sizes before shoe sizes", () => {
     expect(["UK 10", "XL", "UK 7", "S"].sort((a, b) => sizeRank(a) - sizeRank(b))).toEqual(["S", "XL", "UK 7", "UK 10"]);
-  });
-  it("splits the seed description back into features", () => {
-    expect(featuresFrom("Built for hills.", "Built for hills. Drop-tail hem. Recycled face fabric.")).toEqual(["Drop-tail hem", "Recycled face fabric"]);
   });
 });

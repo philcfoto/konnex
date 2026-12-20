@@ -1,4 +1,3 @@
-import "server-only";
 
 // Klaviyo (marketing email) and Twilio (SMS) clients. Each one is a stub
 // until its keys exist: the stub does what the provider would do locally

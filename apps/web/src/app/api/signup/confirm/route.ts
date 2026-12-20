@@ -1,27 +1,14 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { z } from "zod";
-import { bad, body } from "@/lib/http";
-import { klaviyoEnabled } from "@/lib/integrations";
-import { confirmEmail } from "@/lib/signup";
+import { api, relayError } from "@/lib/api";
+import { bad } from "@/lib/http";
 
-const Input = z.object({ ref: z.string().uuid() });
-
-function secretOk(header: string | null): boolean {
-  const want = process.env.KLAVIYO_WEBHOOK_SECRET;
-  if (!want || !header) return false;
-  const a = Buffer.from(header), b = Buffer.from(want);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
-
-/**
- * Email double opt-in confirmed. Stub mode: the demo inbox in the pop-up
- * calls this. Klaviyo mode: only Klaviyo's webhook may, with the shared secret.
- */
+// Email double opt-in confirmed (stub mode: the demo inbox in the pop-up).
+// With Klaviyo, its webhook calls the API directly with the shared secret.
 export async function POST(req: Request) {
-  if (klaviyoEnabled() && !secretOk(req.headers.get("x-konnex-webhook-secret"))) return bad("Forbidden", 403);
-  const input = await body(req, Input);
-  if (!input) return bad("Invalid request");
-  const r = await confirmEmail(input.ref);
-  return NextResponse.json(r, { status: r.status === "error" ? 404 : 200 });
+  try {
+    return NextResponse.json(await api("/signup/confirm", { raw: await req.text() }));
+  } catch (e) {
+    if (e instanceof SyntaxError) return bad("Invalid request");
+    return relayError(e);
+  }
 }

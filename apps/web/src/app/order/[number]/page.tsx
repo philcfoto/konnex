@@ -6,7 +6,8 @@ import { ArchInfo } from "@/components/ArchInfo";
 import { PurchaseTracker } from "@/components/PurchaseTracker";
 import { productArt } from "@/lib/art";
 import { money, pounds } from "@/lib/money";
-import { getOrder, ORDERS_COOKIE } from "@/lib/orders";
+import { getOrder } from "@/lib/orders";
+import { ORDERS_COOKIE, parseOrders } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Order confirmed" };
 
@@ -19,13 +20,13 @@ const SHAPES: Record<string, string> = {
 async function Order({ params }: PageProps<"/order/[number]">) {
   const { number } = await params;
   // Order numbers are sequential, so only the browser that placed an order may view it.
-  const mine = ((await cookies()).get(ORDERS_COOKIE)?.value ?? "").split(",");
-  const o = mine.includes(number) ? await getOrder(number) : null;
+  const ref = parseOrders((await cookies()).get(ORDERS_COOKIE)?.value).find((r) => r.orderNumber === number);
+  const o = ref ? await getOrder(ref) : null;
   if (!o) {
     return (
       <div className="empty">
         <h1 className="page-title">Order not found</h1>
-        <p>We can only show orders placed in this browser. Accounts arrive with Cognito in phase 3.</p>
+        <p>We can only show orders placed in this browser. <Link href="/account">Sign in</Link> to see every order on your account.</p>
         <Link className="btn" href="/shop">Keep shopping</Link>
       </div>
     );
@@ -44,7 +45,7 @@ async function Order({ params }: PageProps<"/order/[number]">) {
       )}
       <div className="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true"><path d="M5 12l5 5 9-10" /></svg></div>
       <h1 className="page-title" style={{ textAlign: "center" }}>{paid ? "Thank you, your order is confirmed" : "Payment processing"}</h1>
-      <p style={{ textAlign: "center" }}>Order <strong>{o.orderNumber}</strong>. {paid ? `A confirmation would go to ${o.email}.` : "We'll confirm as soon as Stripe does."}</p>
+      <p style={{ textAlign: "center" }}>Order <strong>{o.orderNumber}</strong>. {paid ? `A confirmation email goes to ${o.email} (demo: only verified addresses receive it).` : "We'll confirm as soon as Stripe does."}</p>
       <div className="basket-wrap" style={{ textAlign: "left" }}>
         <div>
           {o.lines.map((l) => (
@@ -71,7 +72,8 @@ async function Order({ params }: PageProps<"/order/[number]">) {
           <ul className="note" style={{ paddingLeft: 18, margin: 0 }}>
             <li>Order and lines saved in PostgreSQL; stock reserved, then moved to the ledger as a sale</li>
             <li>Payment confirmed by Stripe (webhook or PaymentIntent lookup), never by the browser</li>
-            <li>order.paid written to the event outbox in the same transaction, for Klaviyo, Salesforce and GA4 server-side</li>
+            <li>order.paid written to the event outbox in the same transaction, then relayed to the DynamoDB event table</li>
+            <li>The notify function, outside the VPC, picked it up from the stream and sent the confirmation email (SES, or logged in stub mode)</li>
             {o.code && <li>{o.code} redeemed: single use, first order only</li>}
           </ul>
           <Link className="btn block" href="/shop" style={{ marginTop: 14 }}>Keep shopping</Link>
@@ -87,7 +89,7 @@ export default function OrderPage(props: PageProps<"/order/[number]">) {
       <ArchInfo
         route="/order/[number]"
         mode="dynamic"
-        data="getOrder() from PostgreSQL, gated by the order cookie"
+        data="GET /orders/{number} on the Konnex API, with the order token from this browser's cookie"
         cache="Never cached: personal data"
         why="The confirmation page reads the order back from the database, so what the shopper sees is what was committed. The GA4 purchase event fires once, with transaction_id for de-duplication."
       />

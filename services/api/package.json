@@ -33,7 +33,7 @@
   "devDependencies": {
     "@eslint/js": "^9.39.5",
     "@types/aws-lambda": "^8.10.160",
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.23.1",
     "@types/pg-copy-streams": "^1.2.5",
     "eslint": "^9.39.5",

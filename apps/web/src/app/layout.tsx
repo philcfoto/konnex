@@ -7,7 +7,9 @@ import { ConsentBanner, ConsentLink } from "@/components/ConsentBanner";
 import { CategoryNav, CategoryNavView, HeaderBar, TabBar, TabBarView } from "@/components/Header";
 import { Providers } from "@/components/Providers";
 import { WelcomePopup } from "@/components/WelcomePopup";
+import { consentBootstrap } from "@/lib/analytics";
 import { getCatalogue } from "@/lib/catalogue";
+import { TAGS } from "@/lib/tags";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -22,26 +24,11 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#1f4d3a", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
-const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID;
+const GTM_ID = TAGS.gtm_id;
 
-// Consent Mode v2 defaults, set before any tag can load. A returning
-// visitor's stored choice is re-applied straight away.
-const CONSENT_DEFAULTS = `
-window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('consent', 'default', {
-  ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
-  analytics_storage: 'denied', functionality_storage: 'granted', security_storage: 'granted',
-  wait_for_update: 500
-});
-gtag('set', 'ads_data_redaction', true);
-try {
-  var c = localStorage.getItem('kx-consent');
-  if (c === 'granted' || c === 'denied') {
-    gtag('consent', 'update', { ad_storage: c, ad_user_data: c, ad_personalization: c, analytics_storage: c });
-  }
-} catch (e) {}
-`;
+// Tag IDs, Consent Mode v2 defaults and a returning visitor's stored choice,
+// set before any tag can load (see consentBootstrap in lib/analytics.ts).
+const CONSENT_DEFAULTS = consentBootstrap(TAGS);
 
 async function Categories() {
   const { categories } = await getCatalogue();
@@ -59,6 +46,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script id="consent-defaults" dangerouslySetInnerHTML={{ __html: CONSENT_DEFAULTS }} />
       </head>
       <body>
+        {GTM_ID && (
+          <noscript>
+            <iframe src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`} height="0" width="0" style={{ display: "none", visibility: "hidden" }} title="Google Tag Manager" />
+          </noscript>
+        )}
         {GTM_ID && (
           <Script id="gtm" strategy="afterInteractive">
             {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${GTM_ID}');`}

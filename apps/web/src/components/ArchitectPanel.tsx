@@ -10,7 +10,7 @@ const MODE_LABEL: Record<PageArch["mode"], string> = {
   client: "Client-rendered, talks to the API",
 };
 
-type Health = { integrations: Record<string, string>; db: { products: number; migration: string }; api?: { runtime: string }; auth?: string };
+type Health = { tags?: Record<string, string>; integrations: Record<string, string>; db: { products: number; migration: string }; api?: { runtime: string }; auth?: string };
 
 /** Side panel that explains what the production build does on each page. */
 export function ArchitectPanel() {
@@ -86,7 +86,13 @@ export function ArchitectPanel() {
               <dt>Order email</dt><dd>SES ({health.integrations.email})</dd>
               <dt>Marketing email</dt><dd>Klaviyo ({health.integrations.klaviyo})</dd>
               <dt>SMS</dt><dd>Twilio ({health.integrations.twilio})</dd>
-              <dt>Tags</dt><dd>GTM: {health.integrations.gtm}</dd>
+              <dt>Tags</dt>
+              <dd>
+                GTM: {health.integrations.gtm}
+                {health.tags && health.integrations.gtm !== "dataLayer only" && (
+                  <> · {Object.entries(health.tags).filter(([k]) => k !== "GTM").map(([k, v]) => `${k} ${v}`).join(", ")}</>
+                )}
+              </dd>
               <dt>Database</dt><dd>PostgreSQL, {health.db.products} live products, migration {health.db.migration}</dd>
             </dl>
           </section>

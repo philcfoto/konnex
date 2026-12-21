@@ -84,6 +84,9 @@ In Amplify (or `apps/web/.env.local`), set these from the stack outputs:
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Stripe test publishable key (`pk_test_`) |
 | `NEXT_PUBLIC_SITE_URL` | the storefront URL |
 
+For GA4, Meta, TikTok and Klaviyo tags, add the `NEXT_PUBLIC_GTM_ID` and
+vendor ID variables in [tag-management.md](tag-management.md).
+
 ## 5. The phase 3 gate
 
 A test order runs end to end, confirmed by the Stripe webhook:

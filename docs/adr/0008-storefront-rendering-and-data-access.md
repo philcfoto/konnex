@@ -1,5 +1,7 @@
 # 0008: Next.js storefront with Cache Components; one data-access boundary
 
+*The single cached catalogue is replaced by [ADR 0013](0013-catalogue-at-5000-products.md).*
+
 _Data access superseded by [ADR 0009](0009-api-two-zones-and-event-table.md): the storefront now reads and writes through the Konnex API._
 
 **Context.** The storefront must be fast on mobile (Core Web Vitals), cheap

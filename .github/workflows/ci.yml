@@ -60,6 +60,9 @@ jobs:
       # command, and every data check passes.
       - name: Rebuild database from scratch
         run: scripts/db-reset.sh
+      # The wider range only adds rows, so a second load must change nothing.
+      - name: Grow to 5,000 products, twice
+        run: scripts/db-grow.sh && scripts/db-grow.sh
 
   storefront:
     name: Storefront build and smoke test
@@ -106,8 +109,8 @@ jobs:
           npm run start -w services/api > /tmp/api.log 2>&1 &
           for i in $(seq 1 30); do curl -sf localhost:4000/health >/dev/null && break; sleep 1; done
           curl -sf localhost:4000/health
-      # The build reads the catalogue (through the API) to prerender every
-      # product page.
+      # The build reads the catalogue (through the API) to prerender the
+      # category, brand and most popular product pages.
       - run: npm run build -w apps/web
       - name: Smoke test the running storefront
         run: |
@@ -117,6 +120,8 @@ jobs:
           curl -sf localhost:3000/ | grep -q 'Kit that keeps going'
           curl -sf localhost:3000/p/cairnline-aldermoor-3l-jacket | grep -q 'Cairnline Aldermoor'
           curl -sf 'localhost:3000/search?q=jakcet' | grep -q 'Showing results for'
+          curl -sf 'localhost:3000/c/camping' | grep -q 'Sleeping bags'
+          curl -sf localhost:3000/brands | grep -q 'Cairnline'
           curl -sf -X POST localhost:3000/api/basket -H 'content-type: application/json' \
             -d '{"sku":"KX0001-01","qty":1}' | grep -q '"sku":"KX0001-01"'
           # Checkout end to end: basket cookie -> pending order -> simulated

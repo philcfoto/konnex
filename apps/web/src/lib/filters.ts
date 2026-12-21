@@ -1,7 +1,6 @@
 import { sizeRank } from "./sizes";
-import type { Product } from "./types";
+import type { Category, Facet, Sort } from "./types";
 
-export type Sort = "featured" | "new" | "price-asc" | "price-desc" | "rating";
 export const SORTS: [Sort, string][] = [
   ["featured", "Featured"],
   ["new", "New in"],
@@ -13,6 +12,7 @@ export const SORTS: [Sort, string][] = [
 export type Filters = {
   brand: string[];
   gender: string[];
+  activity: string[];
   size: string[];
   colour: string[];
   max: number | null; // pounds
@@ -31,6 +31,7 @@ export function readFilters(sp: Params): Filters {
   return {
     brand: all(sp.brand),
     gender: all(sp.gender),
+    activity: all(sp.activity),
     size: all(sp.size),
     colour: all(sp.colour),
     max: Number.isFinite(max) && max > 0 ? max : null,
@@ -40,20 +41,10 @@ export function readFilters(sp: Params): Filters {
   };
 }
 
-export const PAGE_SIZE = 48;
-
 /** The page number in the URL, from 1. Filters leave it out, so changing one goes back to page 1. */
 export function readPage(sp: Params): number {
   const n = Number.parseInt(one(sp.page) ?? "", 10);
   return Number.isFinite(n) && n > 1 ? n : 1;
-}
-
-/** One page of a list. A page past the end shows the last one. */
-export function paginate<T>(list: T[], page: number, size = PAGE_SIZE) {
-  const pages = Math.max(1, Math.ceil(list.length / size));
-  const current = Math.min(Math.max(1, page), pages);
-  const start = (current - 1) * size;
-  return { items: list.slice(start, start + size), page: current, pages, start };
 }
 
 /** Page numbers to link to: first, last and the current page's neighbours; null is a gap. */
@@ -71,7 +62,7 @@ export function pageLinks(page: number, pages: number): (number | null)[] {
 
 export function toQuery(f: Filters, extra: Record<string, string> = {}): string {
   const p = new URLSearchParams(extra);
-  (["brand", "gender", "size", "colour"] as const).forEach((k) => f[k].forEach((v) => p.append(k, v)));
+  (["brand", "gender", "activity", "size", "colour"] as const).forEach((k) => f[k].forEach((v) => p.append(k, v)));
   if (f.max) p.set("max", String(f.max));
   if (f.stock) p.set("stock", "1");
   if (f.sale) p.set("sale", "1");
@@ -80,52 +71,25 @@ export function toQuery(f: Filters, extra: Record<string, string> = {}): string 
   return s ? "?" + s : "";
 }
 
-export function applyFilters(list: Product[], f: Filters): Product[] {
-  return list.filter((p) => {
-    if (f.brand.length && !f.brand.includes(p.brand)) return false;
-    if (f.gender.length && !f.gender.includes(p.gender ?? "Unisex")) return false;
-    if (f.max && p.price > f.max * 100) return false;
-    if (f.sale && !p.was) return false;
-    if (f.size.length || f.colour.length || f.stock) {
-      return p.variants.some(
-        (v) =>
-          (!f.size.length || f.size.includes(v.size)) &&
-          (!f.colour.length || f.colour.includes(v.colour)) &&
-          (!f.stock || v.inStock),
-      );
-    }
-    return true;
-  });
+/** "hiking" in the data and URLs, "Hiking" on the page. */
+export const activityName = (a: string) => a.charAt(0).toUpperCase() + a.slice(1);
+
+/** Sizes grouped the way shoppers look for them, each group in size order. */
+export function sizeGroups(sizes: Facet[]): { name: string; sizes: Facet[] }[] {
+  const kind = (s: string) => (/^(UK|Kids) /.test(s) ? "Shoe size" : /^(One size|Regular|Long)$/.test(s) ? "Other sizes" : "Clothing size");
+  return ["Clothing size", "Shoe size", "Other sizes"]
+    .map((name) => ({ name, sizes: sizes.filter((s) => kind(s.value) === name).sort((a, b) => sizeRank(a.value) - sizeRank(b.value)) }))
+    .filter((g) => g.sizes.length);
 }
 
-export function sortProducts(list: Product[], sort: Sort): Product[] {
-  const l = list.slice();
-  if (sort === "price-asc") l.sort((a, b) => a.price - b.price);
-  if (sort === "price-desc") l.sort((a, b) => b.price - a.price);
-  if (sort === "rating") l.sort((a, b) => b.rating - a.rating || b.reviews - a.reviews);
-  if (sort === "new") l.sort((a, b) => Number(b.isNew) - Number(a.isNew));
-  return l;
-}
-
-/** Facet values available in a base list, for the filter panel. */
-export function facets(base: Product[]) {
-  const brands = new Set<string>(), genders = new Set<string>(), sizes = new Set<string>();
-  const colours = new Map<string, string>();
-  let maxPrice = 0;
-  for (const p of base) {
-    brands.add(p.brand);
-    genders.add(p.gender ?? "Unisex");
-    maxPrice = Math.max(maxPrice, Math.ceil(p.price / 100));
-    for (const v of p.variants) {
-      sizes.add(v.size);
-      colours.set(v.colour, v.hex);
-    }
-  }
-  return {
-    brands: [...brands].sort(),
-    genders: [...genders].sort(),
-    sizes: [...sizes].sort((a, b) => sizeRank(a) - sizeRank(b)),
-    colours: [...colours.entries()].sort((a, b) => a[0].localeCompare(b[0])),
-    maxPrice,
-  };
+/**
+ * The categories one level below `parent` (or the top level), with how many
+ * of the current matches each holds. The API counts leaf categories; this
+ * adds them up the tree and leaves out empty ones.
+ */
+export function childCategories(tree: Category[], leaves: Facet[], parent: string | null): { slug: string; name: string; count: number }[] {
+  const up = new Map(tree.map((c) => [c.slug, c.parent]));
+  const counts = new Map<string, number>();
+  for (const l of leaves) for (let s: string | null | undefined = l.value; s; s = up.get(s)) counts.set(s, (counts.get(s) ?? 0) + l.count);
+  return tree.filter((c) => c.parent === parent && counts.has(c.slug)).map((c) => ({ slug: c.slug, name: c.name, count: counts.get(c.slug)! }));
 }

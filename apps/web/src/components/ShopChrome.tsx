@@ -6,7 +6,8 @@ import { ConsentBanner, ConsentLink } from "@/components/ConsentBanner";
 import { CategoryNav, CategoryNavView, HeaderBar, TabBar, TabBarView } from "@/components/Header";
 import { Providers } from "@/components/Providers";
 import { WelcomePopup } from "@/components/WelcomePopup";
-import { getCatalogue } from "@/lib/catalogue";
+import { getNav } from "@/lib/catalogue";
+import { buildMenu } from "@/lib/menu";
 import { TAGS } from "@/lib/tags";
 
 // The storefront's header, footer, tag manager, consent banner and sign-up
@@ -15,10 +16,10 @@ import { TAGS } from "@/lib/tags";
 const GTM_ID = TAGS.gtm_id;
 
 async function Categories() {
-  const { categories } = await getCatalogue();
+  const menu = buildMenu(await getNav());
   return (
-    <Suspense fallback={<CategoryNavView categories={categories} />}>
-      <CategoryNav categories={categories} />
+    <Suspense fallback={<CategoryNavView menu={menu} />}>
+      <CategoryNav menu={menu} />
     </Suspense>
   );
 }

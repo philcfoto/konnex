@@ -40,7 +40,7 @@ stripe listen --forward-to localhost:4000/webhooks/stripe
 | Folder | Contents |
 | --- | --- |
 | `src/routes` | `data.ts` (VPC routes), `edge.ts` (internet-facing routes), `manifest.json` (the route table CDK wires into API Gateway) |
-| `src/domain` | Business logic over PostgreSQL: catalogue, search, basket, discount codes, orders, sign-ups, accounts, inbound and outbound events; `crm.ts` (snapshots, external ids, consent), `crm-sync.ts` (the sync worker), `crm-inbound.ts` (Salesforce CDC, unsubscribes), `reconcile.ts` |
+| `src/domain` | Business logic over PostgreSQL: listings (`listing.ts`), stock, search, basket, discount codes, orders, sign-ups, accounts, inbound and outbound events; `crm.ts` (snapshots, external ids, consent), `crm-sync.ts` (the sync worker), `crm-inbound.ts` (Salesforce CDC, unsubscribes), `reconcile.ts` |
 | `src/integrations` | Stripe (test mode only), Klaviyo (forms and server-side sync), Twilio, Salesforce, SES order email |
 | `src/platform` | Router, database pool (IAM auth in AWS), outbox relay, event bus, `DataPort`, API Gateway and stream adapters, SSM secrets |
 | `src/handlers` | Lambda entry points: `data-api`, `data-worker`, `edge-api`, `notify`, `crm-inbound`, `reconcile`, `migrate`, `migrate-trigger` |
@@ -50,7 +50,9 @@ stripe listen --forward-to localhost:4000/webhooks/stripe
 
 | Route | Zone | Notes |
 | --- | --- | --- |
-| `GET /health`, `/catalogue`, `/search`, `/stock/{slug}` | data | Public reads |
+| `GET /health`, `/stock/{slug}` | data | Public reads |
+| `GET /catalogue/nav`, `/catalogue/popular`, `/products`, `/products/{slug}` | data | Public catalogue: menus, one filtered page of 48 with counts, one product |
+| `GET /catalogue`, `/search` | data | Older whole-catalogue reads, kept only while a storefront from before ADR 0013 may be live. They outgrow Lambda's 6 MB response at about 4,500 products |
 | `GET /basket`, `POST /basket/lines` | data | Basket id in `x-basket-ref` |
 | `POST /discount/check`, `/events` | data | Code check; first-party analytics events |
 | `GET /orders/{number}` | data | Needs `x-order-token` |

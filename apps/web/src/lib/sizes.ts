@@ -1,11 +1,14 @@
 const SIZE_ORDER = ["XS", "S", "S/M", "M", "M/L", "L", "XL", "XXL", "Regular", "Long", "One size"];
+// Numbered sizes sort after the letters, in this order of prefix, then by number.
+const PREFIXES = ["Size ", "W", "Age ", "Kids ", "UK "];
 
-/** Sort key for sizes: letter sizes first, then UK shoe sizes numerically. */
+/** Sort key for sizes: letters, then women's and waist sizes, ages, and shoe sizes. */
 export function sizeRank(s: string): number {
   const i = SIZE_ORDER.indexOf(s);
   if (i >= 0) return i;
-  const n = parseFloat(s.replace("UK ", ""));
-  return Number.isNaN(n) ? 99 : 20 + n;
+  const k = PREFIXES.findIndex((p) => s.startsWith(p));
+  const n = k < 0 ? NaN : parseFloat(s.slice(PREFIXES[k].length));
+  return Number.isNaN(n) ? 999 : 20 + k * 50 + n;
 }
 
 export function uniqueColours<T extends { colour: string }>(variants: T[]): T[] {

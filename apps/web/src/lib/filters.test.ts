@@ -1,20 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, facets, pageLinks, paginate, readFilters, readPage, sortProducts, toQuery } from "./filters";
+import { childCategories, pageLinks, readFilters, readPage, sizeGroups, toQuery } from "./filters";
+import { buildMenu } from "./menu";
 import { sizeRank } from "./sizes";
-import type { Product } from "./types";
+import type { Category, Nav } from "./types";
 
-const v = (sku: string, colour: string, size: string, inStock = true) => ({ id: 1, sku, colour, hex: "#22262a", size, inStock });
-const product = (over: Partial<Product>): Product => ({
-  id: 1, slug: "p", name: "P", brand: "Cairnline", category: "tents", categoryName: "Tents", shape: "tent",
-  gender: null, tagline: "", features: [], specs: {}, price: 10000, was: null, rating: 4, reviews: 10, isNew: false,
-  variants: [v("KX0001-01", "Moss", "One size")], ...over,
-});
-
-const list = [
-  product({ id: 1, slug: "a", brand: "Cairnline", price: 5000, gender: "Men's", variants: [v("KX0001-01", "Moss", "M"), v("KX0001-02", "Moss", "L", false)] }),
-  product({ id: 2, slug: "b", brand: "Northscar", price: 15000, was: 20000, isNew: true, rating: 4.8, gender: "Women's", variants: [v("KX0002-01", "Berry", "S")] }),
-  product({ id: 3, slug: "c", brand: "Cairnline", price: 9000, rating: 3.5, variants: [v("KX0003-01", "Slate", "L", false)] }),
-];
+const cat = (slug: string, parent: string | null): Category => ({ slug, parent, name: slug[0].toUpperCase() + slug.slice(1), shape: "jacket", products: 1 });
 
 describe("filters", () => {
   it("reads repeated and single params from the URL", () => {
@@ -27,53 +17,53 @@ describe("filters", () => {
     const f = readFilters({ colour: "Moss", stock: "1" });
     expect(toQuery(f, { q: "jacket" })).toBe("?q=jacket&colour=Moss&stock=1");
   });
-
-  it("filters by brand, price, sale, size and stock", () => {
-    const base = readFilters({});
-    expect(applyFilters(list, { ...base, brand: ["Cairnline"] }).map((p) => p.slug)).toEqual(["a", "c"]);
-    expect(applyFilters(list, { ...base, max: 100 }).map((p) => p.slug)).toEqual(["a", "c"]);
-    expect(applyFilters(list, { ...base, sale: true }).map((p) => p.slug)).toEqual(["b"]);
-    // Size L in stock: only product a has an L, and it's out of stock.
-    expect(applyFilters(list, { ...base, size: ["L"], stock: true })).toEqual([]);
-    expect(applyFilters(list, { ...base, gender: ["Unisex"] }).map((p) => p.slug)).toEqual(["c"]);
-  });
-
-  it("sorts", () => {
-    expect(sortProducts(list, "price-asc").map((p) => p.slug)).toEqual(["a", "c", "b"]);
-    expect(sortProducts(list, "rating")[0].slug).toBe("b");
-    expect(sortProducts(list, "new")[0].slug).toBe("b");
-  });
-
-  it("builds facets with sizes in shop order", () => {
-    const fx = facets(list);
-    expect(fx.sizes).toEqual(["S", "M", "L"]);
-    expect(fx.maxPrice).toBe(150);
-  });
 });
 
 describe("catalogue helpers", () => {
   it("orders letter sizes before shoe sizes", () => {
     expect(["UK 10", "XL", "UK 7", "S"].sort((a, b) => sizeRank(a) - sizeRank(b))).toEqual(["S", "XL", "UK 7", "UK 10"]);
   });
+
+  it("splits sizes into clothing, shoes and other, each in order", () => {
+    const sizes = ["UK 10", "One size", "L", "Size 12", "UK 6.5", "S", "Size 8", "Kids 11"].map((value) => ({ value, count: 1 }));
+    expect(sizeGroups(sizes).map((g) => [g.name, g.sizes.map((s) => s.value)])).toEqual([
+      ["Clothing size", ["S", "L", "Size 8", "Size 12"]],
+      ["Shoe size", ["Kids 11", "UK 6.5", "UK 10"]],
+      ["Other sizes", ["One size"]],
+    ]);
+  });
+
+  it("adds leaf counts up the category tree and hides empty branches", () => {
+    const tree = [cat("clothing", null), cat("jackets", "clothing"), cat("waterproof", "jackets"), cat("down", "jackets"), cat("camping", null), cat("tents", "camping")];
+    const leaves = [{ value: "waterproof", count: 3 }, { value: "down", count: 2 }];
+    expect(childCategories(tree, leaves, null)).toEqual([{ slug: "clothing", name: "Clothing", count: 5 }]);
+    expect(childCategories(tree, leaves, "jackets").map((c) => c.count)).toEqual([3, 2]);
+  });
 });
 
 describe("paging", () => {
-  const nums = Array.from({ length: 100 }, (_, i) => i + 1);
-
   it("reads the page from the URL and falls back to 1", () => {
     expect(readPage({ page: "3" })).toBe(3);
     for (const page of [undefined, "0", "-2", "x"]) expect(readPage({ page })).toBe(1);
   });
 
-  it("cuts a list into pages of 48", () => {
-    expect(paginate(nums, 1)).toMatchObject({ page: 1, pages: 3, start: 0 });
-    expect(paginate(nums, 3).items).toEqual([97, 98, 99, 100]);
-    expect(paginate(nums, 99).page).toBe(3);
-    expect(paginate([], 1)).toEqual({ items: [], page: 1, pages: 1, start: 0 });
-  });
-
   it("links the first, last and neighbouring pages", () => {
     expect(pageLinks(1, 3)).toEqual([1, 2, 3]);
     expect(pageLinks(10, 32)).toEqual([1, null, 9, 10, 11, null, 32]);
+  });
+});
+
+describe("menu", () => {
+  const nav: Nav = {
+    categories: [cat("clothing", null), cat("jackets", "clothing"), cat("waterproof", "jackets"), cat("camping", null), cat("tents", "camping")],
+    brands: [], activities: [{ value: "hiking", count: 1 }], genders: [{ value: "Men's", count: 1 }],
+  };
+
+  it("lists only the people and kit the range holds", () => {
+    expect(buildMenu(nav).map((m) => m.name)).toEqual(["Men", "Camping", "Activities", "Brands", "Sale"]);
+  });
+
+  it("keeps the gender when it links to a category", () => {
+    expect(buildMenu(nav)[0].groups[0].links[0].href).toBe("/c/waterproof?gender=Men%27s");
   });
 });

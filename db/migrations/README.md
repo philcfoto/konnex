@@ -19,6 +19,7 @@ locally, `scripts/db-reset.sh` rebuilds everything from nothing.
 | `0011_api.sql` | `orders.view_token`: random token needed to view, pay for or replace an order through the API |
 | `0012_crm_sync.sql` | `crm_case` (copy of Salesforce cases), `signup.reminder_sent_at` for the welcome SMS reminder, issue index |
 | `0013_reader.sql` | `konnex_reader`: read-only IAM login for people (DataGrip, VS Code, psql) through the bastion tunnel |
+| `0018_catalogue_scale.sql` | For 5,000 products: kids, activities, search keywords, colour families, category artwork, a faster `available_stock` view |
 
 Rules: money in integer pence, `timestamptz` everywhere, foreign keys on
 every reference, checks on every enum-like column, soft delete on customers

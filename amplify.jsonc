@@ -9,7 +9,8 @@
     // The server-side variables the storefront reads (see apps/web/.env.example)
     // are also written to .env.production so `next build` and the server see
     // them however Amplify passes variables through.
-    "build": "env | grep -E '^(KONNEX_API_URL|COGNITO_|REVALIDATE_SECRET|NEXT_PUBLIC_)' > apps/web/.env.production; cd apps/web && npx adapter-nextjs build",
+    // wait-for-api: a merge deploys the API at the same time; wait for its routes.
+    "build": "env | grep -E '^(KONNEX_API_URL|COGNITO_|REVALIDATE_SECRET|NEXT_PUBLIC_)' > apps/web/.env.production; node scripts/wait-for-api.mjs && cd apps/web && npx adapter-nextjs build",
     "output_directory": "apps/web/.amplify"
   }
 }

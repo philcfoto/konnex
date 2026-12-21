@@ -11,7 +11,9 @@ import pg, { type PoolClient, type QueryResultRow } from "pg";
 // password exists anywhere in the API (ADR 0009).
 let pool: pg.Pool | undefined;
 
-const SEARCH_PATH = "-c search_path=konnex,public";
+// JIT compiling a listing query took five times as long as running it, and
+// every query here is short, so it is off for the API's connections.
+const OPTIONS = "-c search_path=konnex,public -c jit=off";
 
 export function getPool(): pg.Pool {
   if (pool) return pool;
@@ -21,7 +23,7 @@ export function getPool(): pg.Pool {
       connectionString: url,
       max: Number(process.env.PG_POOL_MAX ?? 5),
       idleTimeoutMillis: 10_000,
-      options: SEARCH_PATH,
+      options: OPTIONS,
     });
   } else if (process.env.DB_HOST) {
     const host = process.env.DB_HOST;
@@ -39,7 +41,7 @@ export function getPool(): pg.Pool {
       password: () => signer.getAuthToken(),
       max: Number(process.env.PG_POOL_MAX ?? 1),
       idleTimeoutMillis: 60_000,
-      options: SEARCH_PATH,
+      options: OPTIONS,
     });
   } else {
     throw new Error("Set DATABASE_URL (local) or DB_HOST (AWS). See services/api/README.md.");

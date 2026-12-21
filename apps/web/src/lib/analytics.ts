@@ -5,7 +5,7 @@
 // consent) and Meta, TikTok and Klaviyo (marketing consent); see ADR 0012
 // and gtm/konnex-container.json. The same events go to /api/events
 // (first-party, into product_event) only after analytics consent.
-import type { BasketLine, Product, Variant } from "./types";
+import type { BasketLine, Product, ProductSummary, Variant } from "./types";
 import { pounds } from "./money";
 import { TAGS, VENDORS, type TagConfig } from "./tags";
 
@@ -168,6 +168,20 @@ export function itemFromProduct(p: Product, v?: Variant | null, qty = 1, extra: 
     item_group_id: `KX${String(p.id).padStart(4, "0")}`,
     price: pounds(p.price),
     quantity: qty,
+    ...extra,
+  };
+}
+
+/** The same item from a product card, which carries only its first SKU. */
+export function itemFromSummary(p: ProductSummary, extra: DLObject = {}): GAItem {
+  return {
+    item_id: p.sku,
+    item_name: p.name,
+    item_brand: p.brand,
+    item_category: p.categoryName,
+    item_group_id: `KX${String(p.id).padStart(4, "0")}`,
+    price: pounds(p.price),
+    quantity: 1,
     ...extra,
   };
 }

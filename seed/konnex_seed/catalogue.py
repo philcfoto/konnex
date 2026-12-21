@@ -23,6 +23,12 @@ COLOURS = {
     "Pine": "#24533f", "Sand": "#c8b48d", "Lagoon": "#1f7a80", "Berry": "#9c2f4f",
 }
 
+# The colour filter's families for the names above.
+COLOUR_FAMILY = {
+    "Moss": "Green", "Slate": "Grey", "Ember": "Orange", "Midnight": "Blue", "Glacier": "Blue", "Ochre": "Yellow",
+    "Heather": "Purple", "Black": "Black", "Pine": "Green", "Sand": "Brown", "Lagoon": "Blue", "Berry": "Pink",
+}
+
 APPAREL = ["XS", "S", "M", "L", "XL", "XXL"]
 BOOTS_M = ["7", "8", "9", "10", "11", "12"]
 BOOTS_W = ["4", "5", "6", "7", "8"]
@@ -42,6 +48,13 @@ CATEGORIES = [
     ("snow", "Ski and snow", "goggles", 8, (40, 180), "colour"),
 ]
 assert sum(c[3] for c in CATEGORIES) == 100
+
+# Shop by activity, per category.
+ACTIVITIES = {
+    "waterproof-jackets": ["hiking"], "insulated-jackets": ["hiking", "snow"], "fleeces": ["hiking", "camping"],
+    "walking-boots": ["hiking"], "trail-shoes": ["hiking", "running"], "tents": ["camping"], "sleeping-bags": ["camping"],
+    "camp-kitchen": ["camping"], "backpacks": ["hiking", "travel"], "head-torches": ["camping", "running"], "snow": ["snow"],
+}
 
 TYPE_NAME = {
     "waterproof-jackets": ["Waterproof Jacket", "Shell Jacket", "3L Jacket", "Storm Jacket"],

@@ -61,6 +61,8 @@ PARENT_CATEGORIES = [
     ("ski-snow", "Ski and snow", ["snow"]),
 ]
 
+PARENT_SHAPE = {"clothing": "jacket", "footwear": "boot", "camping": "tent", "packs": "backpack", "accessories": "torch", "ski-snow": "goggles"}
+
 # (code, name, kind, channel, date)
 CAMPAIGNS = [
     ("NL-2025-01", "January layers newsletter", "newsletter", "email", "2025-01-14"),

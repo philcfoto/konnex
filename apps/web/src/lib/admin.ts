@@ -106,3 +106,43 @@ export function toPence(v: FormDataEntryValue | null): number | null {
   return Math.round(Number(s) * 100);
 }
 export const pounds = (pence: number | null) => (pence == null ? "" : (pence / 100).toFixed(2));
+
+// Step 3: customers and marketing (services/api/src/domain/admin-customers.ts).
+export type CustomerRow = {
+  ref: string; name: string; email: string; segment: string | null; orders: number; spend: number;
+  lastOrderAt: string | null; emailOk: boolean; smsOk: boolean; salesforce: boolean; klaviyo: boolean; since: string;
+};
+export type CustomerList = { customers: CustomerRow[]; total: number; page: number; pageSize: number; segments: { code: string; name: string }[] };
+export type CustomerDetail = {
+  ref: string; firstName: string; lastName: string; email: string; phone: string | null; dateOfBirth: string | null; source: string;
+  since: string; hasLogin: boolean;
+  metrics: { orders: number; spend: number; aov: number | null; firstOrderAt: string | null; lastOrderAt: string | null; segment: string | null; r: number | null; f: number | null; m: number | null } | null;
+  segments: string[];
+  addresses: { lines: string; isDefault: boolean }[];
+  consent: { channel: string; granted: boolean; source: string; at: string }[];
+  current: { email: boolean; sms: boolean };
+  orders: { orderNumber: string; placedAt: string; status: string; total: number; channel: string }[];
+  notes: { author: string; body: string; at: string }[];
+  cases: { caseNumber: string | null; subject: string | null; status: string | null; isClosed: boolean; openedAt: string | null }[];
+  externalRefs: { system: string; externalId: string; syncedAt: string }[];
+  codes: { code: string; kind: string; percentOff: number; expiresAt: string; redeemedAt: string | null }[];
+  campaigns: { campaign: string; sentAt: string; opened: boolean; clicked: boolean }[];
+  issues: { system: string; problem: string; foundAt: string; resolved: boolean }[];
+  audit: AuditRow[];
+};
+export type Marketing = {
+  campaigns: { code: string; name: string; channel: string; kind: string; sends: number; opens: number; clicks: number; orders: number; revenue: number }[];
+  segments: { segment: string; customers: number; spend: number; avgSpend: number; avgOrders: number }[];
+  signups: { channel: string; source: string; total: number; confirmed: number; last30: number }[];
+  consent: { channel: string; granted: number; total: number }[];
+  codes: { code: string; kind: string; percentOff: number; customer: string | null; issuedAt: string; expiresAt: string; redeemedAt: string | null }[];
+  codeSummary: { kind: string; issued: number; redeemed: number; live: number }[];
+};
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const SEGMENT_RE = /^[a-z_]{2,40}$/;
+export const CODE_RE = /^[A-Z0-9-]{4,20}$/;
+export const pct = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) * 100)}%` : "–");
+/** Live, used or expired, for a discount code. */
+export const codeState = (c: { expiresAt: string; redeemedAt: string | null }) =>
+  c.redeemedAt ? "used" : new Date(c.expiresAt) <= new Date() ? "expired" : "live";

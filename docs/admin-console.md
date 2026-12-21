@@ -10,6 +10,9 @@ these screens:
 | Order (`/admin/orders/KX-…`) | Lines and totals, customer, address, payment, shipments, returns, the order's outbox events and its admin changes. A paid order can be **marked as dispatched** with a carrier and tracking number. |
 | Products (`/admin/products`) | Search by name, brand or SKU, and filter by category and status. Shows variants, price range and available stock. |
 | Product (`/admin/products/…`) | Edit the name, tagline and description, set the status (draft, live or archived) and the "New" badge. Per variant: set the price and an optional was price, and book stock in or out (a receipt or an adjustment, with a PO or note). Shows recent stock movements, price history and admin changes. |
+| Customers (`/admin/customers`) | Search by name, email or customer ID, and filter by RFM segment. Highest spend first, 50 a page, with email and SMS consent and whether the customer has reached Salesforce and Klaviyo. |
+| Customer (`/admin/customers/…`) | Value (orders, spend, RFM score, segments), addresses, orders, consent and its history, Salesforce and Klaviyo IDs, open sync issues, notes, Salesforce cases, discount codes, recent campaigns and admin changes. You can **turn email or SMS marketing on or off** (only when the customer asked), **add a note**, **issue a goodwill code**, **expire a code** and **send the customer to Salesforce and Klaviyo again**. The profile itself is changed by the customer in their account. |
+| Marketing (`/admin/marketing`) | Consent rates, sign-ups by channel and form, RFM segments with a **CSV download** (only customers with email consent, every download logged), campaign results, discount code take-up, and **issue or expire a promotion code**. |
 | Audit log (`/admin/audit`) | Every change made in the console: who, when, before and after. |
 
 Every change is one transaction with an audit row and an outbox event:
@@ -20,6 +23,12 @@ Every change is one transaction with an audit row and an outbox event:
 | Edit a product | `product` copy, status, "New" badge | `product.changed` |
 | Change a price | closes the open `price` row, adds the next one (history kept) | `product.changed` |
 | Book stock in or out | `stock_movement`, `stock_level.on_hand` (never below reserved) | `stock.adjusted` |
+| Turn marketing consent on or off | a new `consent` row with source `admin` (SMS needs a phone number) | `customer.changed` |
+| Add a note | `crm_note` | none |
+| Send to Salesforce and Klaviyo again | nothing | `customer.changed` (reason `admin_resync`) |
+| Issue a code | `discount_code` (single use, `SORRY-…` for a customer, your prefix or `KONNEX-…` otherwise, up to 50% off) | none |
+| Expire a code | `discount_code.expires_at` set to now | none |
+| Download a segment | nothing (audit row only) | none |
 
 After a catalogue or stock change, the console expires the storefront's
 cached catalogue at once, and the notify function also calls the
@@ -73,7 +82,5 @@ user to group**.
 
 ## Coming next
 
-1. Customers and marketing: consent corrections, notes, discount codes and
-   Salesforce/Klaviyo re-sync. Rich CRM work stays in Salesforce.
-2. Integrations: the `integration_issue` queue, retries and an on-demand
+1. Integrations: the `integration_issue` queue, retries and an on-demand
    reconcile.

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Dashboard, OrderDetail } from "../src/domain/admin";
 import type { ProductDetail } from "../src/domain/admin-catalogue";
+import type { CustomerDetail, Marketing } from "../src/domain/admin-customers";
 import { migrate } from "../src/migrate/runner";
 import { closePool, query } from "../src/platform/db";
 import { LocalEventBus, setEventBus } from "../src/platform/events";
@@ -200,6 +201,100 @@ describe.skipIf(!DB)("admin API against PostgreSQL, as the admin database user",
       await expect(query(`UPDATE stock_level SET reserved = 0`)).rejects.toThrow(/permission denied/);
       await expect(query(`DELETE FROM price`)).rejects.toThrow(/permission denied/);
       await expect(query(`UPDATE price SET amount_pence = 1`)).rejects.toThrow(/permission denied/);
+    });
+  });
+
+  describe("customers and marketing (step 3)", () => {
+    let ref: string;
+    beforeAll(async () => {
+      ref = (
+        await superuser.query<{ customer_ref: string }>(
+          `SELECT c.customer_ref FROM konnex.customer c JOIN konnex.customer_metrics m ON m.customer_id = c.id
+            WHERE c.deleted_at IS NULL AND c.phone_e164 IS NOT NULL ORDER BY m.total_spend_pence DESC LIMIT 1`,
+        )
+      ).rows[0].customer_ref;
+    });
+
+    it("lists and searches customers, biggest spenders first", async () => {
+      const all = (await call("GET", "/admin/customers", admin)).body as { customers: { ref: string; email: string; spend: number }[]; total: number; segments: unknown[] };
+      expect(all.total).toBeGreaterThanOrEqual(2500);
+      expect(all.customers[0].ref).toBe(ref);
+      expect(all.customers[0].spend).toBeGreaterThanOrEqual(all.customers[1].spend);
+      expect(all.segments.length).toBeGreaterThan(0);
+      const byEmail = (await call("GET", `/admin/customers?q=${encodeURIComponent(all.customers[0].email)}`, admin)).body as typeof all;
+      expect(byEmail.customers.map((c) => c.ref)).toContain(ref);
+      const byRef = (await call("GET", `/admin/customers?q=${ref}`, admin)).body as typeof all;
+      expect(byRef.customers.map((c) => c.ref)).toEqual([ref]);
+      expect((await call("GET", "/admin/customers?segment=DROP", admin)).status).toBe(400);
+    });
+
+    it("shows a customer's whole picture", async () => {
+      const c = (await call("GET", `/admin/customers/${ref}`, admin)).body as CustomerDetail;
+      expect(c.ref).toBe(ref);
+      expect(c.orders.length).toBeGreaterThan(0);
+      expect(c.metrics?.orders).toBeGreaterThan(0);
+      expect((await call("GET", "/admin/customers/00000000-0000-4000-8000-000000000000", admin)).status).toBe(404);
+    });
+
+    it("corrects consent with an admin-sourced row, a customer.changed event and an audit row", async () => {
+      const before = (await call("GET", `/admin/customers/${ref}`, admin)).body as CustomerDetail;
+      const flip = !before.current.email;
+      const r = (await call("POST", `/admin/customers/${ref}/consent`, admin, { channel: "email", granted: flip })).body as CustomerDetail;
+      expect(r.current.email).toBe(flip);
+      expect(r.consent[0]).toMatchObject({ channel: "email", granted: flip, source: "admin" });
+      expect(r.audit[0]).toMatchObject({ action: "customer.consent", before: { granted: !flip }, after: { granted: flip } });
+      expect(bus.log.some((e) => e.type === "customer.changed" && e.aggregate === `customer#${ref}` && e.payload.reason === "consent")).toBe(true);
+      // The same value again is a no-op.
+      const again = (await call("POST", `/admin/customers/${ref}/consent`, admin, { channel: "email", granted: flip })).body as CustomerDetail;
+      expect(again.consent.filter((x) => x.source === "admin").length).toBe(r.consent.filter((x) => x.source === "admin").length);
+      await call("POST", `/admin/customers/${ref}/consent`, admin, { channel: "email", granted: !flip });
+    });
+
+    it("adds notes and re-syncs", async () => {
+      const n = (await call("POST", `/admin/customers/${ref}/notes`, admin, { body: "Called about a late parcel." })).body as CustomerDetail;
+      expect(n.notes[0]).toMatchObject({ author: "ops@example.com", body: "Called about a late parcel." });
+      expect((await call("POST", `/admin/customers/${ref}/notes`, admin, { body: " " })).status).toBe(400);
+      await call("POST", `/admin/customers/${ref}/resync`, admin);
+      expect(bus.log.some((e) => e.type === "customer.changed" && e.payload.reason === "admin_resync")).toBe(true);
+    });
+
+    it("issues a goodwill code that checkout accepts, and expires it", async () => {
+      const r = await call("POST", "/admin/discount-codes", admin, { percentOff: 15, days: 14, customerRef: ref });
+      expect(r.status).toBe(201);
+      const { code } = r.body as { code: string };
+      expect(code).toMatch(/^SORRY-[A-Z2-9]{6}$/);
+      const { checkDiscount } = await import("../src/domain/discount");
+      expect(await checkDiscount(code, null)).toMatchObject({ ok: true, percentOff: 15 });
+      expect(((await call("GET", `/admin/customers/${ref}`, admin)).body as CustomerDetail).codes[0].code).toBe(code);
+      expect((await call("POST", `/admin/discount-codes/${code}/expire`, admin)).status).toBe(200);
+      expect(await checkDiscount(code, null)).toMatchObject({ ok: false });
+      expect((await call("POST", "/admin/discount-codes", admin, { percentOff: 80, days: 14 })).status).toBe(400);
+      const open = (await call("POST", "/admin/discount-codes", admin, { percentOff: 10, days: 7, prefix: "xmas" })).body as { code: string };
+      expect(open.code).toMatch(/^XMAS-/);
+    });
+
+    it("reports marketing and exports a segment's consented emails only", async () => {
+      const m = (await call("GET", "/admin/marketing", admin)).body as Marketing;
+      expect(m.campaigns.length).toBeGreaterThan(0);
+      expect(m.segments.length).toBeGreaterThan(0);
+      expect(m.codes.some((c) => c.code.startsWith("XMAS-"))).toBe(true);
+      const ex = (await call("POST", "/admin/segments/champions/export", admin)).body as { rows: { ref: string; email: string }[] };
+      expect(ex.rows.length).toBeGreaterThan(0);
+      const ok = await superuser.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM konnex.customer c JOIN konnex.current_consent ce ON ce.customer_id = c.id AND ce.channel = 'email' AND ce.granted
+          WHERE c.customer_ref = ANY($1::uuid[])`,
+        [ex.rows.map((r) => r.ref)],
+      );
+      expect(ok.rows[0].n).toBe(ex.rows.length);
+      const audit = (await call("GET", "/admin/audit", admin)).body as { entries: { action: string }[] };
+      expect(audit.entries[0].action).toBe("segment.export");
+    });
+
+    it("still can't edit a customer's profile", async () => {
+      await expect(query(`UPDATE customer SET email = 'x@example.com' WHERE id = 1`)).rejects.toThrow(/permission denied/);
+      await expect(query(`DELETE FROM consent WHERE id = 1`)).rejects.toThrow(/permission denied/);
+      await expect(query(`UPDATE discount_code SET percent_off = 50`)).rejects.toThrow(/permission denied/);
+      await expect(query(`INSERT INTO address (customer_id, line1, town, postcode) VALUES (1, 'x', 'y', 'LA1 1AA')`)).rejects.toThrow(/permission denied/);
     });
   });
 

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { actorOf, CARRIERS, dispatchOrder, getDashboard, getOrderDetail, listAudit, listOrders, ORDER_STATUSES } from "../domain/admin";
 import { adjustStock, getProductDetail, listProducts, PRODUCT_STATUSES, setPrice, STOCK_REASONS, updateProduct } from "../domain/admin-catalogue";
+import { addNote, exportSegment, expireCode, getCustomerDetail, getMarketing, issueCode, listCustomers, resync, setConsent } from "../domain/admin-customers";
 import { badRequest, notFound } from "../platform/errors";
 import { json, parseBody, type Route } from "../platform/http";
 
@@ -29,6 +30,20 @@ const StockAdjustment = z.object({
   quantity: z.number().int().min(-10_000).max(10_000).refine((q) => q !== 0),
   reason: z.enum(STOCK_REASONS),
   reference: z.string().trim().max(60).nullable().default(null),
+});
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SEGMENT = /^[a-z_]{2,40}$/;
+const CODE = /^[A-Z0-9-]{4,20}$/;
+
+const Consent = z.object({ channel: z.enum(["email", "sms"]), granted: z.boolean() });
+const Note = z.object({ body: z.string().trim().min(1).max(2000) });
+const IssueCode = z.object({
+  percentOff: z.number().int().min(1).max(50),
+  days: z.number().int().min(1).max(365),
+  customerRef: z.string().regex(UUID).nullable().default(null),
+  prefix: z.string().trim().toUpperCase().regex(/^[A-Z0-9]{3,10}$/).nullable().default(null),
+  firstOrderOnly: z.boolean().default(false),
 });
 
 const Dispatch = z.object({
@@ -157,6 +172,98 @@ export const adminRoutes: Route[] = [
       if (!SKU.test(req.params.sku)) throw notFound("Variant not found");
       const input = parseBody(req, StockAdjustment, "Enter a whole number between -10,000 and 10,000 (not 0), a warehouse and a reason");
       return json(await adjustStock(actorOf(req.claims!), req.params.sku, input));
+    },
+  },
+  // ---------- Step 3: customers and marketing ----------
+  {
+    method: "GET",
+    path: "/admin/customers",
+    admin: true,
+    handler: async (req) => {
+      const segment = req.query.get("segment") || undefined;
+      if (segment && !SEGMENT.test(segment)) throw badRequest("Unknown segment");
+      const page = Number(req.query.get("page") ?? 1);
+      return json(
+        await listCustomers({
+          q: (req.query.get("q") ?? "").slice(0, 100),
+          segment,
+          page: Number.isInteger(page) && page > 0 && page < 10_000 ? page : 1,
+        }),
+      );
+    },
+  },
+  {
+    method: "GET",
+    path: "/admin/customers/{ref}",
+    admin: true,
+    handler: async (req) => {
+      if (!UUID.test(req.params.ref)) throw notFound("Customer not found");
+      const c = await getCustomerDetail(req.params.ref);
+      if (!c) throw notFound("Customer not found");
+      return json(c);
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/customers/{ref}/consent",
+    admin: true,
+    handler: async (req) => {
+      if (!UUID.test(req.params.ref)) throw notFound("Customer not found");
+      const input = parseBody(req, Consent, "Choose email or SMS, and on or off");
+      return json(await setConsent(actorOf(req.claims!), req.params.ref, input.channel, input.granted));
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/customers/{ref}/notes",
+    admin: true,
+    handler: async (req) => {
+      if (!UUID.test(req.params.ref)) throw notFound("Customer not found");
+      const input = parseBody(req, Note, "Write a note of up to 2,000 characters");
+      return json(await addNote(actorOf(req.claims!), req.params.ref, input.body));
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/customers/{ref}/resync",
+    admin: true,
+    handler: async (req) => {
+      if (!UUID.test(req.params.ref)) throw notFound("Customer not found");
+      return json(await resync(actorOf(req.claims!), req.params.ref));
+    },
+  },
+  {
+    method: "GET",
+    path: "/admin/marketing",
+    admin: true,
+    handler: async () => json(await getMarketing()),
+  },
+  {
+    method: "POST",
+    path: "/admin/discount-codes",
+    admin: true,
+    handler: async (req) => {
+      const input = parseBody(req, IssueCode, "Choose 1 to 50% off, valid for 1 to 365 days");
+      return json(await issueCode(actorOf(req.claims!), input), 201);
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/discount-codes/{code}/expire",
+    admin: true,
+    handler: async (req) => {
+      if (!CODE.test(req.params.code)) throw notFound("Code not found");
+      await expireCode(actorOf(req.claims!), req.params.code);
+      return json({ ok: true });
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/segments/{segment}/export",
+    admin: true,
+    handler: async (req) => {
+      if (!SEGMENT.test(req.params.segment)) throw notFound("Segment not found");
+      return json(await exportSegment(actorOf(req.claims!), req.params.segment));
     },
   },
 ];

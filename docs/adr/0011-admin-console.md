@@ -44,4 +44,5 @@ Salesforce and Klaviyo would drift.
   that role and checks that it can't write anything else.
 - Built in steps: (1) dashboard, orders, dispatch, audit log; (2) catalogue
   and stock editing with storefront revalidation (`0014_admin_catalogue.sql`); (3) customers and
-  marketing, with Salesforce and Klaviyo re-sync; (4) integrations screen.
+  marketing, "ops edits only": consent, notes, codes and Salesforce/Klaviyo
+  re-sync, no profile edits (`0015_admin_customers.sql`); (4) integrations screen.

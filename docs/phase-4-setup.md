@@ -34,8 +34,8 @@ unsubscribed, and nothing is echoed back to Salesforce.
 
 | Vendor | Plan | Cost | Limits that matter |
 | --- | --- | --- | --- |
-| Salesforce | Developer Edition | Free | About 5 MB of data storage (around 2,500 Contacts), 15,000 API calls a day, 5 Change Data Capture entities. An org can be locked after long inactivity, so sign in now and then |
-| Klaviyo | Free | Free | Active-profile and monthly send caps (check the current plan page). That is why the backfill is capped at 200 |
+| Salesforce | Developer Edition | Free, no expiry | About 5 MB of data storage (around 2,500 Contacts), 15,000 API calls a day, 5 Change Data Capture entities (Konnex uses 2), 10,000 delivered change events a day shared by Event Relay and any other subscriber, 2 full user licences, no sandboxes. Event Relay is supported in Developer Edition. An org can be deactivated after long inactivity, so sign in now and then |
+| Klaviyo | Free | Free, no expiry | 250 active profiles, 500 email sends a month, US$5 of SMS a month (unused here, Twilio sends SMS). Over 250 profiles, Klaviyo stops all sends until you are back under, so the backfill is capped at 100 to leave room for demo sign-ups. Klaviyo branding on emails and forms; email support for the first 60 days only |
 | Twilio | Trial | Free trial credit | Sends only to numbers you have verified, and adds a trial prefix to messages |
 
 ## 1. Salesforce Developer Edition
@@ -64,7 +64,9 @@ unsubscribed, and nothing is echoed back to Salesforce.
 6. **Event Relay to AWS.** Follow Salesforce's guide
    [Relay events to Amazon EventBridge](https://developer.salesforce.com/docs/platform/event-relay/overview):
    - Create a **named credential** for Amazon EventBridge with your AWS
-     account id and the region `eu-west-2`.
+     account id and the region in capitals, `EU-WEST-2` (London is a
+     default AWS region, so it is supported). The account and region can't
+     be changed once a relay uses it, so check them first.
    - Setup > Event Relays > New: channel `Konnex_Relay__chn`, that named
      credential. It starts stopped.
    - In the AWS console, go to **EventBridge > Partner event sources**.
@@ -74,11 +76,18 @@ unsubscribed, and nothing is echoed back to Salesforce.
      `_DEV`) set to that name. The next deploy adds the rule to
      CrmInbound, with a dead-letter queue and an alarm.
    - Back in Salesforce, **start** the relay.
+   - If changes stop arriving, check the relay's state in Setup > Event
+     Relays. A relay in error stops without telling anyone, and Salesforce
+     records why in `EventRelayFeedback`.
 
 ## 2. Klaviyo
 
-1. Create a free account at [klaviyo.com](https://www.klaviyo.com). Use
-   your own domain or address as sender, and keep it to test profiles.
+1. Create a free account at [klaviyo.com/uk](https://www.klaviyo.com/uk).
+   When asked for a platform, choose a custom or other integration (not
+   Shopify). Klaviyo won't send from a free mailbox such as Gmail, so set
+   up a branded sending domain on `konnex.co.uk` (Settings > Domains), which
+   adds DNS records at your registrar. Turn on two-step authentication,
+   because flow webhooks need it. Keep it to test profiles.
 2. **Lists** (Audience > Lists & segments). Create three, all with
    double opt-in: *Konnex welcome* (pop-up), *Konnex offers* (hero form)
    and *Konnex customers* (checkout consent). Copy each list id.
@@ -101,8 +110,11 @@ unsubscribed, and nothing is echoed back to Salesforce.
    - Header: `x-konnex-webhook-secret: <a long random string>`
    - Body:
      `{"email": "{{ person.email }}", "external_id": "{{ person.external_id }}", "event": "Unsubscribed from Email Marketing"}`
-   - Check your plan includes flow webhooks. Without them, unsubscribes
-     stay in Klaviyo (still honoured there) and don't reach Salesforce.
+   - If the trigger isn't listed yet, subscribe and then unsubscribe one
+     test profile so the metric exists. Klaviyo doesn't document flow
+     webhooks as a paid-only feature. If your plan doesn't offer them,
+     unsubscribes stay in Klaviyo (still honoured there) and don't reach
+     Salesforce.
 6. The phase 3 double opt-in webhook to `/signup/confirm` uses the same
    secret.
 
@@ -159,7 +171,7 @@ fn=$(aws lambda list-functions --query "Functions[?contains(FunctionName,'demo-A
 aws lambda invoke --function-name "$fn" --cli-binary-format raw-in-base64-out \
   --payload '{"kind":"backfill","system":"salesforce","limit":1000}' /dev/stdout
 aws lambda invoke --function-name "$fn" --cli-binary-format raw-in-base64-out \
-  --payload '{"kind":"backfill","system":"klaviyo","limit":200}' /dev/stdout
+  --payload '{"kind":"backfill","system":"klaviyo","limit":100}' /dev/stdout
 ```
 
 The Klaviyo backfill creates profiles only. It never subscribes anyone,

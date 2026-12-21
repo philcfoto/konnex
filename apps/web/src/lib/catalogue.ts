@@ -4,8 +4,8 @@ import { api } from "./api";
 import type { Catalogue, Category, Product } from "./types";
 
 /**
- * The whole live catalogue in one call to the API: 100 products and ~836
- * variants is small enough to hold in the cache and filter in memory.
+ * The whole live catalogue in one call to the API: at 1,500 products it is
+ * about 2 MB, small enough to hold in the cache and filter in memory.
  * Tagged so a sale (the notify function calls /api/revalidate) or a price
  * change can refresh it.
  */

@@ -4,7 +4,7 @@ import { ArchInfo } from "@/components/ArchInfo";
 import { Listing } from "@/components/Listing";
 import { SearchPageBox } from "@/components/SearchPageBox";
 import { getCatalogue } from "@/lib/catalogue";
-import { readFilters } from "@/lib/filters";
+import { readFilters, readPage } from "@/lib/filters";
 import { searchProducts } from "@/lib/search";
 
 export const metadata: Metadata = { title: "Search" };
@@ -23,6 +23,7 @@ async function Results({ searchParams }: PageProps<"/search">) {
         title={q ? `Results for “${q}”` : "Search"}
         base={base}
         f={f}
+        page={readPage(sp)}
         basePath="/search"
         q={q}
         listId="search_results"

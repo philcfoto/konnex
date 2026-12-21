@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { ArchInfo } from "@/components/ArchInfo";
 import { Listing } from "@/components/Listing";
 import { getCatalogue, getCategory } from "@/lib/catalogue";
-import { readFilters } from "@/lib/filters";
+import { readFilters, readPage } from "@/lib/filters";
 
 export async function generateStaticParams() {
   const { categories } = await getCatalogue();
@@ -20,10 +20,11 @@ async function Results({ params, searchParams }: PageProps<"/c/[slug]">) {
   const { slug } = await params;
   const cat = await getCategory(slug);
   if (!cat) notFound();
-  const f = readFilters(await searchParams);
+  const sp = await searchParams;
+  const f = readFilters(sp);
   const { products } = await getCatalogue();
   const base = products.filter((p) => p.category === slug);
-  return <Listing title={cat.name} base={base} f={f} basePath={`/c/${slug}`} listId={`category_${slug}`} listName={`Category: ${cat.name}`} />;
+  return <Listing title={cat.name} base={base} f={f} page={readPage(sp)} basePath={`/c/${slug}`} listId={`category_${slug}`} listName={`Category: ${cat.name}`} />;
 }
 
 export default function CategoryPage(props: PageProps<"/c/[slug]">) {

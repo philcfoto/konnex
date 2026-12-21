@@ -10,6 +10,7 @@ import { konnex, Stage } from '../config';
 import { Api } from '../constructs/api';
 import { Auth } from '../constructs/auth';
 import { Database } from '../constructs/database';
+import { DbAccess } from '../constructs/db-access';
 import { EventTable } from '../constructs/events';
 import { Network } from '../constructs/network';
 
@@ -57,6 +58,7 @@ export class AppStack extends Stack {
 
     const network = new Network(this, 'Network');
     const database = new Database(this, 'Database', { stage, network });
+    const dbAccess = new DbAccess(this, 'DbAccess', { stage, network, database });
     const eventTable = new EventTable(this, 'Events', { ephemeral: stage === 'dev' });
     const auth = new Auth(this, 'Auth', { stage, storefrontUrl: siteUrl });
     this.api = new Api(this, 'Api', {
@@ -82,6 +84,9 @@ export class AppStack extends Stack {
     new CfnOutput(this, 'CognitoDomain', { value: auth.domain.baseUrl(), description: 'COGNITO_DOMAIN for the storefront' });
     new CfnOutput(this, 'EventTableName', { value: eventTable.table.tableName });
     new CfnOutput(this, 'SeedBucket', { value: database.seedBucket.bucketName, description: 'scripts/aws-seed.sh uploads here' });
+    new CfnOutput(this, 'DbHost', { value: database.instance.dbInstanceEndpointAddress, description: 'PostgreSQL host, reached through the bastion' });
+    new CfnOutput(this, 'BastionInstanceId', { value: dbAccess.bastion.instanceId, description: 'scripts/db-connect.sh tunnels through this' });
+    new CfnOutput(this, 'DbReaderPolicy', { value: dbAccess.userPolicy.managedPolicyName, description: 'Attach to a non-admin IAM user for read-only database access' });
     new CfnOutput(this, 'MigrateTriggerFunction', { value: database.migrateTrigger.functionName });
   }
 

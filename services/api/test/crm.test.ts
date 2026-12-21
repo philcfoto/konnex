@@ -137,6 +137,9 @@ describe.skipIf(!DB)("phase 4: CRM and marketing sync", () => {
     await until(() => fakes.state.subscriptions.some((s) => s.email === gateEmail && s.consent === "UNSUBSCRIBED"), "Klaviyo unsubscribe");
 
     expect(await consent(ref, "email")).toEqual({ granted: false, source: "salesforce" });
+    // The Klaviyo call happens inside the consumer, which records its result
+    // only when it returns, so wait for that too.
+    await until(() => results.some((r) => r.type === "customer.changed" && r.result.includes("salesforce:skipped-origin")), "customer.changed result");
     expect(results).toContainEqual({ type: "customer.changed", result: expect.stringContaining("salesforce:skipped-origin") });
     expect(fakes.state.calls.filter((c) => c.startsWith("PATCH")).length).toBe(patchesBefore);
   });
@@ -288,8 +291,10 @@ describe.skipIf(!DB)("phase 4: CRM and marketing sync", () => {
                  VALUES ('customer', $1, 'customer.changed', jsonb_build_object('customer_ref', $1::text, 'reason', 'erasure', 'origin', 'konnex'))`, [ref]);
     await relayOutbox();
     await until(() => !fakes.state.contacts.has(ref), "Contact deleted");
+    // Salesforce and Klaviyo are called one after the other: wait for both.
+    await until(() => fakes.state.deletions.includes(`klaviyo:${gateEmail}`), "Klaviyo profile deleted");
     expect(fakes.state.deletions).toContain(`klaviyo:${gateEmail}`);
-    const links = await query(`SELECT 1 FROM external_ref x JOIN customer c ON c.id = x.customer_id WHERE c.customer_ref::text = $1`, [ref]);
-    expect(links.length).toBe(0);
+    // Each link is removed just after its vendor call returns.
+    await until(async () => (await query(`SELECT 1 FROM external_ref x JOIN customer c ON c.id = x.customer_id WHERE c.customer_ref::text = $1`, [ref])).length === 0, "links removed");
   });
 });

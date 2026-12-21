@@ -93,4 +93,4 @@ npm run dev
 
 ## Setting up a fresh account
 
-See [docs/phase-0-setup.md](docs/phase-0-setup.md), then [docs/phase-3-setup.md](docs/phase-3-setup.md) for the API, demo data and integration keys, then [docs/phase-4-setup.md](docs/phase-4-setup.md) for Salesforce, Klaviyo and Twilio.
+See [docs/phase-0-setup.md](docs/phase-0-setup.md), then [docs/phase-3-setup.md](docs/phase-3-setup.md) for the API, demo data and integration keys, then [docs/phase-4-setup.md](docs/phase-4-setup.md) for Salesforce, Klaviyo and Twilio. To browse the database from DataGrip, IntelliJ or VS Code, see [docs/database-access.md](docs/database-access.md).

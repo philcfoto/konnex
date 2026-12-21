@@ -78,7 +78,7 @@ export async function runReconcile(data: DataPort): Promise<ReconcileSummary> {
  * 13 API calls of the 15,000 a day the org allows.
  */
 export async function runBackfill(data: DataPort, system: ExternalSystem, limit?: number): Promise<{ system: ExternalSystem; sent: number; failed: number } | { system: ExternalSystem; result: "stub" }> {
-  const cap = limit ?? Number(system === "salesforce" ? process.env.SALESFORCE_BACKFILL_LIMIT ?? 1000 : process.env.KLAVIYO_BACKFILL_LIMIT ?? 200);
+  const cap = limit ?? Number(system === "salesforce" ? process.env.SALESFORCE_BACKFILL_LIMIT ?? 1000 : process.env.KLAVIYO_BACKFILL_LIMIT ?? 100);
   if (system === "salesforce" ? !salesforceEnabled() : !klaviyoServerEnabled()) return { system, result: "stub" };
   const refs = await data.backfillCandidates(system, cap);
   let sent = 0, failed = 0;

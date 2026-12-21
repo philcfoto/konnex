@@ -17,9 +17,9 @@ import { EventTable } from './events';
 import { KonnexFunction, repoRoot } from './functions';
 import { Network } from './network';
 
-type RouteSpec = { method: 'GET' | 'POST'; path: string; auth?: boolean };
+type RouteSpec = { method: 'GET' | 'POST'; path: string; auth?: boolean; admin?: boolean };
 /** The same route list the functions serve (checked by a test in services/api). */
-const manifest: { dataApi: RouteSpec[]; edgeApi: RouteSpec[] } = JSON.parse(
+const manifest: { dataApi: RouteSpec[]; edgeApi: RouteSpec[]; adminApi: RouteSpec[] } = JSON.parse(
   readFileSync(path.join(repoRoot, 'services/api/src/routes/manifest.json'), 'utf8'),
 );
 
@@ -57,10 +57,15 @@ export interface ApiProps {
  *
  * The edge functions call the worker by Lambda invoke; the worker never
  * calls out.
+ *
+ * The admin console (ADR 0011) has its own function, admin-api, in the VPC,
+ * logged in to PostgreSQL as a separate user (konnex_admin) with only the
+ * write rights the console's actions need. All of its routes sit behind the
+ * Cognito JWT authoriser and check the "admin" group in the function.
  */
 export class Api extends Construct {
   readonly httpApi: apigw.HttpApi;
-  readonly functions: Record<'dataApi' | 'dataWorker' | 'edgeApi' | 'notify' | 'crmInbound' | 'reconcile', KonnexFunction>;
+  readonly functions: Record<'dataApi' | 'dataWorker' | 'edgeApi' | 'notify' | 'crmInbound' | 'reconcile' | 'adminApi', KonnexFunction>;
   readonly deadLetterQueues: sqs.Queue[];
   /** Salesforce events that failed after EventBridge's retries (only once the relay is wired). */
   crmInboundDeadLetters?: sqs.Queue;
@@ -130,13 +135,22 @@ export class Api extends Construct {
       memorySize: 256,
       timeout: Duration.minutes(5),
     });
-    this.functions = { dataApi, dataWorker, edgeApi, notify, crmInbound, reconcile };
+    const adminApi = new KonnexFunction(this, 'AdminApi', {
+      handler: 'admin-api',
+      description: 'Konnex admin API: back-office dashboard and orders (in the VPC, database user konnex_admin)',
+      vpc: inVpc,
+      environment: { ...dbEnv, DB_USER: konnex.adminDbUser },
+    });
+    this.functions = { dataApi, dataWorker, edgeApi, notify, crmInbound, reconcile, adminApi };
 
     // Least privilege, function by function.
     for (const fn of [dataApi, dataWorker]) {
       database.instance.grantConnect(fn, konnex.apiDbUser);
       eventTable.table.grantWriteData(fn);
     }
+    // The console's own database user; it relays its outbox rows like the others.
+    database.instance.grantConnect(adminApi, konnex.adminDbUser);
+    eventTable.table.grantWriteData(adminApi);
     // Outside-the-VPC functions reach PostgreSQL only through the worker.
     for (const fn of [edgeApi, notify, reconcile]) dataWorker.grantInvoke(fn);
     eventTable.table.grantWriteData(edgeApi);
@@ -232,22 +246,26 @@ export class Api extends Construct {
 
     const authorizer = new HttpJwtAuthorizer('Cognito', auth.issuer, { jwtAudience: [auth.client.userPoolClientId] });
     const wire = (fn: KonnexFunction, routes: RouteSpec[]) => {
-      const integration = new HttpLambdaIntegration(`${fn.node.id}Integration`, fn);
+      // One invoke permission per function for the whole API, not one per
+      // route: CloudFormation deletes per-route permissions in parallel and
+      // Lambda rejects concurrent policy edits (409), which broke cdk destroy.
+      const integration = new HttpLambdaIntegration(`${fn.node.id}Integration`, fn, { scopePermissionToRoute: false });
       for (const r of routes) {
         this.httpApi.addRoutes({
           path: r.path,
           methods: [apigw.HttpMethod[r.method]],
           integration,
-          ...(r.auth ? { authorizer } : {}),
+          ...(r.auth || r.admin ? { authorizer } : {}),
         });
       }
     };
     wire(dataApi, manifest.dataApi);
     wire(edgeApi, manifest.edgeApi);
+    wire(adminApi, manifest.adminApi);
 
     Validations.of(this.httpApi).acknowledge({
       id: 'AwsSolutions-APIG4',
-      reason: 'Storefront routes are public by design (catalogue, basket by unguessable id, checkout); /account uses the Cognito JWT authoriser.',
+      reason: 'Storefront routes are public by design (catalogue, basket by unguessable id, checkout); /account and every /admin route use the Cognito JWT authoriser.',
     });
     Validations.of(Stack.of(this)).acknowledge({
       id: 'AwsSolutions-IAM4',

@@ -7,8 +7,8 @@ import { AppStack } from '../lib/stacks/app-stack';
 
 const env = { account: '123456789012', region: konnex.region };
 const manifest = JSON.parse(readFileSync(path.join(__dirname, '../../services/api/src/routes/manifest.json'), 'utf8')) as Record<
-  'dataApi' | 'edgeApi',
-  { method: string; path: string; auth?: boolean }[]
+  'dataApi' | 'edgeApi' | 'adminApi',
+  { method: string; path: string; auth?: boolean; admin?: boolean }[]
 >;
 
 // Bundling all functions once per stack is the slow part; share the templates.
@@ -39,9 +39,60 @@ describe('network: no NAT gateway (ADR 0005)', () => {
     for (const [, e] of resources(dev, 'AWS::EC2::VPCEndpoint')) expect(e.Properties.VpcEndpointType).toBe('Gateway');
   });
 
-  test('PostgreSQL accepts connections only from the data functions', () => {
+  test('PostgreSQL accepts connections only from the data functions and the bastion; the bastion only SSH from the endpoint', () => {
     const ingress = resources(dev, 'AWS::EC2::SecurityGroupIngress').map(([, r]) => r.Properties);
-    expect(ingress).toEqual([expect.objectContaining({ FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: expect.anything() })]);
+    expect(ingress).toHaveLength(3);
+    for (const rule of ingress) expect(rule.SourceSecurityGroupId).toBeDefined();
+    expect(ingress.filter((r) => r.FromPort === 5432 && r.ToPort === 5432)).toHaveLength(2);
+    expect(ingress.filter((r) => r.FromPort === 22 && r.ToPort === 22)).toHaveLength(1);
+  });
+});
+
+describe('database access from a laptop (ADR 0011)', () => {
+  test('a free Instance Connect Endpoint and a nano Arm bastion, no public IP, IMDSv2, encrypted disk', () => {
+    dev.resourceCountIs('AWS::EC2::InstanceConnectEndpoint', 1);
+    dev.hasResourceProperties('AWS::EC2::InstanceConnectEndpoint', { PreserveClientIp: false });
+    dev.resourceCountIs('AWS::EC2::Instance', 1);
+    dev.hasResourceProperties('AWS::EC2::Instance', {
+      InstanceType: 't4g.nano',
+      InstanceInitiatedShutdownBehavior: 'stop',
+      BlockDeviceMappings: [Match.objectLike({ Ebs: Match.objectLike({ Encrypted: true, VolumeType: 'gp3', VolumeSize: 8 }) })],
+      Tags: Match.arrayWith([{ Key: 'konnex:bastion', Value: 'dev' }]),
+    });
+    dev.hasResourceProperties('AWS::EC2::LaunchTemplate', {
+      LaunchTemplateData: Match.objectLike({ MetadataOptions: Match.objectLike({ HttpTokens: 'required' }) }),
+    });
+    for (const [, i] of resources(dev, 'AWS::EC2::Instance')) {
+      expect(JSON.stringify(i.Properties)).not.toContain('AssociatePublicIpAddress":true');
+    }
+  });
+
+  test('the bastion stops itself when idle', () => {
+    const [[, bastion]] = resources(dev, 'AWS::EC2::Instance');
+    const userData = JSON.stringify(bastion.Properties.UserData);
+    expect(userData).toContain('konnex-idle-stop.timer');
+    expect(userData).toContain('systemctl poweroff');
+  });
+
+  test('the reader policy tunnels to port 22 only and logs in as konnex_reader only', () => {
+    const [[, policy]] = resources(demo, 'AWS::IAM::ManagedPolicy');
+    expect(policy.Properties.ManagedPolicyName).toBe('konnex-demo-db-reader');
+    const doc = JSON.stringify(policy.Properties.PolicyDocument);
+    expect(doc).toContain('"ec2-instance-connect:remotePort":22');
+    expect(doc).toContain('/konnex_reader');
+    expect(doc).not.toContain('konnex_api');
+    expect(doc).toContain('"aws:ResourceTag/konnex:bastion":"demo"');
+  });
+});
+
+describe('API invoke permissions', () => {
+  test('each function behind the HTTP API has one invoke permission, so destroy never edits a policy in parallel', () => {
+    const perms = Object.values(dev.findResources('AWS::Lambda::Permission')).filter(
+      (r) => (r as { Properties: { Principal?: string } }).Properties.Principal === 'apigateway.amazonaws.com',
+    );
+    const targets = perms.map((r) => JSON.stringify((r as { Properties: { FunctionName: unknown } }).Properties.FunctionName));
+    expect(perms.length).toBeGreaterThan(0);
+    expect(new Set(targets).size).toBe(targets.length);
   });
 });
 
@@ -84,6 +135,17 @@ describe('functions: two zones (ADR 0009)', () => {
       expect(policy).toContain('/konnex_api');
       expect(policy).not.toContain('ssm:GetParametersByPath');
     }
+  });
+
+  test('the admin API runs in the VPC and may log in to PostgreSQL as konnex_admin only (ADR 0011)', () => {
+    const fn = fnByDescription(dev, 'Konnex admin API');
+    expect(fn.props.VpcConfig).toBeDefined();
+    expect((fn.props.Environment as { Variables: Record<string, string> }).Variables.DB_USER).toBe('konnex_admin');
+    const policy = policyFor(dev, fn.id);
+    expect(policy).toContain('/konnex_admin');
+    expect(policy).not.toContain('/konnex_api');
+    expect(policy).not.toContain('ssm:GetParametersByPath');
+    expect(policy).not.toContain('lambda:InvokeFunction');
   });
 
   test('edge, notify, CRM inbound and reconcile run outside the VPC, never connect to the database, and read only their stage keys', () => {
@@ -164,13 +226,13 @@ describe('event table and streams', () => {
 });
 
 describe('HTTP API', () => {
-  test('serves every route in the manifest, and only /account needs a Cognito token', () => {
+  test('serves every route in the manifest, and only /account and /admin need a Cognito token', () => {
     const routes = resources(dev, 'AWS::ApiGatewayV2::Route').map(([, r]) => r.Properties);
-    const want = [...manifest.dataApi, ...manifest.edgeApi];
+    const want = [...manifest.dataApi, ...manifest.edgeApi, ...manifest.adminApi];
     expect(routes.map((r) => r.RouteKey).sort()).toEqual(want.map((r) => `${r.method} ${r.path}`).sort());
     for (const r of routes) {
       const spec = want.find((w) => `${w.method} ${w.path}` === r.RouteKey)!;
-      expect(r.AuthorizationType).toBe(spec.auth ? 'JWT' : 'NONE');
+      expect(r.AuthorizationType).toBe(spec.auth || spec.admin ? 'JWT' : 'NONE');
     }
     dev.hasResourceProperties('AWS::ApiGatewayV2::Authorizer', { AuthorizerType: 'JWT' });
   });

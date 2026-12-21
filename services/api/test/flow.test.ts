@@ -156,15 +156,17 @@ describe.skipIf(!DB)("API flows against PostgreSQL", () => {
     expect((await call("POST", "/signup/verify", { ref, otp: demoOtp })).body).toMatchObject({ status: "active" });
   });
 
-  it("re-runs migrations as a no-op and creates the API login role", async () => {
+  it("re-runs migrations as a no-op and creates the API and admin login roles", async () => {
     const client = new pg.Client({ connectionString: DB });
     await client.connect();
     try {
-      const r = await migrate(client, join(here, "../../../db/migrations"), "konnex_api_test");
+      const r = await migrate(client, join(here, "../../../db/migrations"), { api: "konnex_api_test", admin: "konnex_admin_test" });
       expect(r.applied).toEqual([]);
       expect(r.alreadyApplied).toBeGreaterThanOrEqual(11);
       const member = await client.query(`SELECT pg_has_role('konnex_api_test', 'konnex_app', 'member') AS m`);
       expect(member.rows[0].m).toBe(true);
+      const admin = await client.query(`SELECT pg_has_role('konnex_admin_test', 'konnex_admin_app', 'member') AS m`);
+      expect(admin.rows[0].m).toBe(true);
     } finally {
       await client.end();
     }

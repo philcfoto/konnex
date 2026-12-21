@@ -1,0 +1,83 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { api, ApiError } from "@/lib/api";
+import { peekClaims } from "@/lib/auth";
+import { ID_TOKEN_COOKIE } from "@/lib/session";
+
+// The admin console calls the admin routes of the Konnex API with the
+// signed-in user's Cognito ID token. API Gateway's JWT authoriser checks
+// the token and the admin function checks the "admin" group; the group
+// test here only decides what to show, it protects nothing by itself.
+
+export type AdminGate =
+  | { state: "ok"; token: string; email: string | null }
+  | { state: "signed-out" }
+  | { state: "forbidden"; email: string | null };
+
+export async function adminGate(): Promise<AdminGate> {
+  const token = (await cookies()).get(ID_TOKEN_COOKIE)?.value;
+  const claims = token ? peekClaims(token) : null;
+  if (!token || !claims || (claims.exp && claims.exp * 1000 < Date.now())) return { state: "signed-out" };
+  const groups = claims["cognito:groups"] ?? [];
+  if (!groups.includes("admin")) return { state: "forbidden", email: claims.email ?? null };
+  return { state: "ok", token, email: claims.email ?? null };
+}
+
+/** An admin API call; a 401 or 403 becomes a gate state the page can show. */
+type Denied = Exclude<AdminGate, { state: "ok" }>;
+
+export async function adminApi<T>(gate: Extract<AdminGate, { state: "ok" }>, path: string, body?: unknown): Promise<T | Denied> {
+  try {
+    return await api<T>(path, { token: gate.token, ...(body === undefined ? {} : { body }) });
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return { state: "signed-out" };
+    if (e instanceof ApiError && e.status === 403) return { state: "forbidden", email: gate.email };
+    throw e;
+  }
+}
+
+export const isGate = (v: unknown): v is Denied =>
+  !!v && typeof v === "object" && "state" in v && ["signed-out", "forbidden"].includes((v as { state: string }).state);
+
+// Shapes the admin API returns (services/api/src/domain/admin.ts).
+export type Dashboard = {
+  window: { days: number; from: string; to: string };
+  kpis: { revenue: number; orders: number; aov: number; customersNew: number; signups: number; revenuePrev: number; ordersPrev: number };
+  byStatus: { status: string; orders: number }[];
+  byDay: { day: string; revenue: number; orders: number }[];
+  byChannel: { channel: string; revenue: number; orders: number }[];
+  topProducts: { product: string; units: number; revenue: number }[];
+  lowStock: { sku: string; product: string; option: string; available: number; daysOfCover: number | null }[];
+  toDispatch: number;
+  integration: { openIssues: number; outboxPending: number; outboxOldestMinutes: number | null };
+};
+
+export type OrderRow = { orderNumber: string; placedAt: string; status: string; customer: string; email: string; channel: string; items: number; total: number };
+export type OrderList = { orders: OrderRow[]; total: number; page: number; pageSize: number };
+
+export type AuditRow = { at: string; actor: string; action: string; entity: string; entityId: string; before: unknown; after: unknown };
+
+export type OrderDetail = {
+  orderNumber: string; status: string; placedAt: string; channel: string;
+  totals: { subtotal: number; discount: number; delivery: number; total: number; vat: number };
+  discountCode: string | null; utm: { source: string | null; medium: string | null; campaign: string | null };
+  shipTo: Record<string, string | undefined>;
+  customer: { ref: string; name: string; email: string; phone: string | null; since: string; orders: number };
+  lines: { sku: string; name: string; qty: number; unitPrice: number; lineTotal: number; returned: number }[];
+  payments: { provider: string; ref: string; status: string; amount: number; refunded: number; at: string }[];
+  shipments: { carrier: string; service: string; trackingRef: string; dispatchedAt: string; deliveredAt: string | null }[];
+  returns: { sku: string; qty: number; reason: string; refund: number; receivedAt: string }[];
+  events: { type: string; at: string; relayedAt: string | null }[];
+  audit: AuditRow[];
+  canDispatch: boolean;
+};
+
+export const ORDER_STATUSES = ["pending_payment", "paid", "dispatched", "delivered", "cancelled", "returned", "part_returned"] as const;
+export const CARRIERS = ["Royal Mail", "DPD", "Evri", "DHL"] as const;
+
+export const label = (s: string) => s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+
+const dt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
+const d = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" });
+export const when = (iso: string) => dt.format(new Date(iso));
+export const day = (iso: string) => d.format(new Date(iso));

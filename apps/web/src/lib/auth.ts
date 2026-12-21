@@ -30,7 +30,7 @@ export function safeNext(v: string | null | undefined): string {
 }
 
 /** The ID token's claims, for display only (the API verifies it). */
-export function peekClaims(token: string): { email?: string; given_name?: string; exp?: number } | null {
+export function peekClaims(token: string): { email?: string; given_name?: string; exp?: number; "cognito:groups"?: string[] } | null {
   try {
     const part = token.split(".")[1];
     return JSON.parse(Buffer.from(part, "base64url").toString());

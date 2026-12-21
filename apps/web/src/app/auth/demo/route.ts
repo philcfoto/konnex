@@ -1,4 +1,4 @@
-import { devSubject, issueDevToken } from "@konnex/commerce/dev-auth";
+import { devSubject, isDevAdmin, issueDevToken } from "@konnex/commerce/dev-auth";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { cognito, safeNext } from "@/lib/auth";
@@ -17,7 +17,9 @@ export async function POST(req: Request) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 254) {
     return NextResponse.redirect(new URL(`/account/sign-in?error=email&next=${encodeURIComponent(next)}`, req.url), 303);
   }
-  const token = issueDevToken({ sub: devSubject(email), email, email_verified: true });
+  // Stands in for adding the user to the Cognito "admin" group by hand.
+  const groups = isDevAdmin(email) ? { "cognito:groups": ["admin"] } : {};
+  const token = issueDevToken({ sub: devSubject(email), email, email_verified: true, ...groups });
   (await cookies()).set(ID_TOKEN_COOKIE, token, { httpOnly: true, sameSite: "lax", path: "/", maxAge: 3600 });
   return NextResponse.redirect(new URL(next, req.url), 303);
 }

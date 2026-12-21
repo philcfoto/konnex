@@ -9,6 +9,7 @@ import { verifyDevToken } from "../platform/dev-auth";
 import { LocalEventBus, setEventBus } from "../platform/events";
 import { json, router, type ApiRequest, type Route } from "../platform/http";
 import { relayOutbox } from "../platform/outbox";
+import { adminRoutes } from "../routes/admin";
 import { dataRoutes } from "../routes/data";
 import { edgeRoutes } from "../routes/edge";
 import { contactChangeEvent, startFakeVendors } from "./fake-vendors";
@@ -80,7 +81,7 @@ const localRoutes: Route[] = [
     } : { fakeVendors: false }),
   },
 ];
-const route = router([...dataRoutes, ...edgeRoutes(dataCommands), ...localRoutes]);
+const route = router([...dataRoutes, ...edgeRoutes(dataCommands), ...adminRoutes, ...localRoutes]);
 
 async function readBody(req: IncomingMessage): Promise<string | null> {
   const chunks: Buffer[] = [];

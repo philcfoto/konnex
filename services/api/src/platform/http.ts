@@ -25,6 +25,8 @@ export type Route = {
   path: string;
   /** Requires a verified Cognito token (the JWT authoriser in AWS). */
   auth?: boolean;
+  /** Also requires membership of the Cognito "admin" group (implies auth). */
+  admin?: boolean;
   handler: (req: ApiRequest) => Promise<ApiResponse>;
 };
 
@@ -54,6 +56,20 @@ function compile(path: string): { re: RegExp; names: string[] } {
   return { re, names };
 }
 
+export const ADMIN_GROUP = "admin";
+
+/**
+ * The Cognito groups in a token's claims. A Cognito token carries an array;
+ * API Gateway's JWT authoriser hands array claims to the function flattened
+ * into one string, "[admin ops]", so accept that form too.
+ */
+export function groupsOf(claims: Claims | null): string[] {
+  const g = claims?.["cognito:groups"];
+  if (Array.isArray(g)) return g.map(String);
+  if (typeof g !== "string") return [];
+  return g.replace(/^\[|\]$/g, "").split(/[\s,]+/).filter(Boolean);
+}
+
 /** Matches a request to a route and turns errors into JSON responses. */
 export function router(routes: Route[]) {
   const compiled = routes.map((r) => ({ ...r, ...compile(r.path) }));
@@ -64,7 +80,8 @@ export function router(routes: Route[]) {
       if (!m) continue;
       pathMatched = true;
       if (r.method !== req.method) continue;
-      if (r.auth && !req.claims?.sub) return json({ error: "Sign in required" }, 401);
+      if ((r.auth || r.admin) && !req.claims?.sub) return json({ error: "Sign in required" }, 401);
+      if (r.admin && !groupsOf(req.claims).includes(ADMIN_GROUP)) return json({ error: "Admin access required" }, 403);
       const params: Record<string, string> = {};
       r.names.forEach((n, i) => (params[n] = decodeURIComponent(m[i + 1])));
       try {

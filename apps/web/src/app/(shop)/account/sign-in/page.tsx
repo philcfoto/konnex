@@ -16,6 +16,12 @@ async function Form({ searchParams }: PageProps<"/account/sign-in">) {
         Cognito isn&apos;t configured for this storefront, so this local stand-in signs you in with just an email. Use the email from an
         order you placed to see it on your account. In AWS, Cognito&apos;s hosted sign-in replaces this page.
       </p>
+      {next.startsWith("/admin") && (
+        <p className="note">
+          For the admin console, sign in as <strong>admin@konnex.local</strong> (or an email listed in KONNEX_DEV_ADMINS), which this
+          stand-in puts in the admin group.
+        </p>
+      )}
       <input type="hidden" name="next" value={next} />
       <div className={`field${sp.error ? " err" : ""}`}>
         <label htmlFor="email">Email</label>

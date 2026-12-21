@@ -1,13 +1,4 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
-import Script from "next/script";
-import { Suspense } from "react";
-import { ArchitectPanel } from "@/components/ArchitectPanel";
-import { ConsentBanner, ConsentLink } from "@/components/ConsentBanner";
-import { CategoryNav, CategoryNavView, HeaderBar, TabBar, TabBarView } from "@/components/Header";
-import { Providers } from "@/components/Providers";
-import { WelcomePopup } from "@/components/WelcomePopup";
-import { getCatalogue } from "@/lib/catalogue";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -21,8 +12,6 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = { themeColor: "#1f4d3a", width: "device-width", initialScale: 1, viewportFit: "cover" };
-
-const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID;
 
 // Consent Mode v2 defaults, set before any tag can load. A returning
 // visitor's stored choice is re-applied straight away.
@@ -43,65 +32,16 @@ try {
 } catch (e) {}
 `;
 
-async function Categories() {
-  const { categories } = await getCatalogue();
-  return (
-    <Suspense fallback={<CategoryNavView categories={categories} />}>
-      <CategoryNav categories={categories} />
-    </Suspense>
-  );
-}
-
+// The document shell only. The storefront's chrome lives in (shop)/layout.tsx
+// (ShopChrome) and the back office's in admin/layout.tsx, so neither loads
+// the other's scripts.
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en-GB">
       <head>
         <script id="consent-defaults" dangerouslySetInnerHTML={{ __html: CONSENT_DEFAULTS }} />
       </head>
-      <body>
-        {GTM_ID && (
-          <Script id="gtm" strategy="afterInteractive">
-            {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${GTM_ID}');`}
-          </Script>
-        )}
-        <a className="skip-link" href="#main">Skip to content</a>
-        <div className="demo-banner">
-          Demo store for a solutions architecture portfolio. No real orders or payments.{" "}
-          <a href="https://www.philcarpenter.co.uk/konnex/">Read the blueprint</a>
-        </div>
-        <Providers>
-          <HeaderBar>
-            <Categories />
-          </HeaderBar>
-          <main id="main" tabIndex={-1}>{children}</main>
-          <footer className="foot">
-            <div className="foot-inner">
-              <div>
-                <strong>Konnex</strong>
-                <p>A fictional UK outdoor retailer. Brands, products and prices are invented for a portfolio demo.</p>
-              </div>
-              <div>
-                <strong>Demo notes</strong>
-                <p>
-                  Payments use Stripe test mode. Free UK delivery over £50. <Link href="/shop">Browse everything</Link>.
-                </p>
-              </div>
-              <div>
-                <strong>Privacy</strong>
-                <p><ConsentLink /></p>
-              </div>
-            </div>
-          </footer>
-          <Suspense fallback={<TabBarView />}>
-            <TabBar />
-          </Suspense>
-          <ArchitectPanel />
-          <ConsentBanner />
-          <Suspense fallback={null}>
-            <WelcomePopup />
-          </Suspense>
-        </Providers>
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

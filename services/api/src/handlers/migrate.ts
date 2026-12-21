@@ -34,7 +34,10 @@ export const handler = async (event: MigrateEvent) => {
   await client.connect();
   try {
     const dir = process.env.MIGRATIONS_DIR ?? join(here, "migrations");
-    const result = await migrate(client, dir, process.env.API_DB_USER ?? "konnex_api");
+    const result = await migrate(client, dir, {
+      api: process.env.API_DB_USER ?? "konnex_api",
+      admin: process.env.ADMIN_DB_USER ?? "konnex_admin",
+    });
     if (event.action === "seed") {
       const obj = await new S3Client({}).send(
         new GetObjectCommand({ Bucket: process.env.SEED_BUCKET!, Key: process.env.SEED_KEY ?? "seed/seed.sql.gz" }),

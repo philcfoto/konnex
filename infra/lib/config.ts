@@ -30,6 +30,8 @@ export const konnex = {
   apiThrottle: { rateLimit: 20, burstLimit: 40 },
   /** The database login the API functions use (IAM authentication, no password). */
   apiDbUser: 'konnex_api',
+  /** The admin console's database login (IAM authentication, no password; 0013_admin.sql). */
+  adminDbUser: 'konnex_admin',
   /** Read-only login for people: DataGrip, VS Code, psql (migration 0013, IAM authentication). */
   readerDbUser: 'konnex_reader',
   /** Default CDK bootstrap qualifier; the GitHub roles may only assume these roles. */

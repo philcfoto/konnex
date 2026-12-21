@@ -84,5 +84,32 @@
       "method": "POST",
       "path": "/webhooks/twilio"
     }
+  ],
+  "adminApi": [
+    {
+      "method": "GET",
+      "path": "/admin/dashboard",
+      "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/orders",
+      "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/orders/{number}",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/orders/{number}/dispatch",
+      "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/audit",
+      "admin": true
+    }
   ]
 }

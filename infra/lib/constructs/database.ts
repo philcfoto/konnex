@@ -100,7 +100,7 @@ export class Database extends Construct {
       vpc: { vpc: network.vpc, securityGroup: network.dataFunctions },
       memorySize: 1024,
       timeout: Duration.minutes(10),
-      environment: { SEED_BUCKET: this.seedBucket.bucketName, API_DB_USER: konnex.apiDbUser },
+      environment: { SEED_BUCKET: this.seedBucket.bucketName, API_DB_USER: konnex.apiDbUser, ADMIN_DB_USER: konnex.adminDbUser },
       copy: [{ from: 'db/migrations', to: 'migrations' }],
     });
     this.seedBucket.grantRead(migrate);

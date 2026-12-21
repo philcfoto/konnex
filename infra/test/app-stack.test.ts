@@ -7,8 +7,8 @@ import { AppStack } from '../lib/stacks/app-stack';
 
 const env = { account: '123456789012', region: konnex.region };
 const manifest = JSON.parse(readFileSync(path.join(__dirname, '../../services/api/src/routes/manifest.json'), 'utf8')) as Record<
-  'dataApi' | 'edgeApi',
-  { method: string; path: string; auth?: boolean }[]
+  'dataApi' | 'edgeApi' | 'adminApi',
+  { method: string; path: string; auth?: boolean; admin?: boolean }[]
 >;
 
 // Bundling all functions once per stack is the slow part; share the templates.
@@ -126,6 +126,17 @@ describe('functions: two zones (ADR 0009)', () => {
     }
   });
 
+  test('the admin API runs in the VPC and may log in to PostgreSQL as konnex_admin only (ADR 0011)', () => {
+    const fn = fnByDescription(dev, 'Konnex admin API');
+    expect(fn.props.VpcConfig).toBeDefined();
+    expect((fn.props.Environment as { Variables: Record<string, string> }).Variables.DB_USER).toBe('konnex_admin');
+    const policy = policyFor(dev, fn.id);
+    expect(policy).toContain('/konnex_admin');
+    expect(policy).not.toContain('/konnex_api');
+    expect(policy).not.toContain('ssm:GetParametersByPath');
+    expect(policy).not.toContain('lambda:InvokeFunction');
+  });
+
   test('edge, notify, CRM inbound and reconcile run outside the VPC, never connect to the database, and read only their stage keys', () => {
     for (const name of ['Konnex edge API', 'Konnex notify', 'Konnex CRM inbound', 'Konnex reconcile']) {
       const fn = fnByDescription(dev, name);
@@ -204,13 +215,13 @@ describe('event table and streams', () => {
 });
 
 describe('HTTP API', () => {
-  test('serves every route in the manifest, and only /account needs a Cognito token', () => {
+  test('serves every route in the manifest, and only /account and /admin need a Cognito token', () => {
     const routes = resources(dev, 'AWS::ApiGatewayV2::Route').map(([, r]) => r.Properties);
-    const want = [...manifest.dataApi, ...manifest.edgeApi];
+    const want = [...manifest.dataApi, ...manifest.edgeApi, ...manifest.adminApi];
     expect(routes.map((r) => r.RouteKey).sort()).toEqual(want.map((r) => `${r.method} ${r.path}`).sort());
     for (const r of routes) {
       const spec = want.find((w) => `${w.method} ${w.path}` === r.RouteKey)!;
-      expect(r.AuthorizationType).toBe(spec.auth ? 'JWT' : 'NONE');
+      expect(r.AuthorizationType).toBe(spec.auth || spec.admin ? 'JWT' : 'NONE');
     }
     dev.hasResourceProperties('AWS::ApiGatewayV2::Authorizer', { AuthorizerType: 'JWT' });
   });

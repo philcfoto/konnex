@@ -15,7 +15,18 @@ Or rebuild a database end to end (migrations, seed, checks):
 DATABASE_URL=postgres://postgres@localhost:5432/konnex scripts/db-reset.sh
 ```
 
-What it makes ("today" is fixed at 19 December 2026):
+The wider range is a second, separate step. `seed/grow.py` writes
+`seed/out/grow.sql`, which takes a loaded database from 100 to 5,000 products
+(44,820 SKUs, 40 invented brands, 76 categories, `konnex_seed/range.py`). It
+only adds rows, so orders, customers and admin edits are kept, and a second
+run changes nothing.
+
+```bash
+DATABASE_URL=... scripts/db-grow.sh                    # local
+scripts/aws-grow.sh demo https://konnex.co.uk          # AWS, after the storefront is live
+```
+
+What the base seed makes ("today" is fixed at 19 December 2026):
 
 - **Catalogue**: the same 100 products and 836 SKUs as the demo shop
   (`konnex_seed/catalogue.py`, seed 42), 8 fictional brands, 11 categories

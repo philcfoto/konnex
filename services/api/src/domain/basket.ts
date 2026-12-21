@@ -5,12 +5,6 @@ import type { BasketLine } from "@konnex/commerce/types";
 export const BASKET_COOKIE = "kx_basket";
 export const MAX_LINE_QTY = 20; // basket_line CHECK (quantity BETWEEN 1 AND 20)
 
-const SHAPES_SQL = `CASE c.slug
-  WHEN 'waterproof-jackets' THEN 'jacket' WHEN 'insulated-jackets' THEN 'puffer' WHEN 'fleeces' THEN 'fleece'
-  WHEN 'walking-boots' THEN 'boot' WHEN 'trail-shoes' THEN 'shoe' WHEN 'tents' THEN 'tent'
-  WHEN 'sleeping-bags' THEN 'bag' WHEN 'backpacks' THEN 'backpack' WHEN 'camp-kitchen' THEN 'stove'
-  WHEN 'head-torches' THEN 'torch' WHEN 'snow' THEN 'goggles' ELSE 'jacket' END`;
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export function validRef(ref: string | undefined | null): ref is string {
   return !!ref && UUID_RE.test(ref);
@@ -23,7 +17,7 @@ type LineRow = {
 
 const LINES_SQL = `
   SELECT v.sku, bl.quantity AS qty, p.id AS product_id, p.slug, p.name, b.name AS brand, c.slug AS category,
-         ${SHAPES_SQL} AS shape, v.colour, v.colour_hex AS hex, v.size,
+         c.shape, v.colour, v.colour_hex AS hex, v.size,
          cp.amount_pence AS price, coalesce(s.available, 0) AS available
     FROM basket k
     JOIN basket_line bl ON bl.basket_id = k.id

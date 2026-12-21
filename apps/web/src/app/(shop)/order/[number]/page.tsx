@@ -11,12 +11,6 @@ import { ORDERS_COOKIE, parseOrders } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Order confirmed" };
 
-const SHAPES: Record<string, string> = {
-  "waterproof-jackets": "jacket", "insulated-jackets": "puffer", fleeces: "fleece", "walking-boots": "boot",
-  "trail-shoes": "shoe", tents: "tent", "sleeping-bags": "bag", backpacks: "backpack", "camp-kitchen": "stove",
-  "head-torches": "torch", snow: "goggles",
-};
-
 async function Order({ params }: PageProps<"/order/[number]">) {
   const { number } = await params;
   // Order numbers are sequential, so only the browser that placed an order may view it.
@@ -50,7 +44,7 @@ async function Order({ params }: PageProps<"/order/[number]">) {
         <div>
           {o.lines.map((l) => (
             <div className="line" key={l.sku}>
-              <Link className="art" href={`/p/${l.slug}`} aria-label={l.name} dangerouslySetInnerHTML={{ __html: productArt(SHAPES[l.category] ?? "jacket", l.hex) }} />
+              <Link className="art" href={`/p/${l.slug}`} aria-label={l.name} dangerouslySetInnerHTML={{ __html: productArt(l.shape, l.hex) }} />
               <div>
                 <h3>{l.name}</h3>
                 <div className="opts-txt">{l.colour} · {l.size} · {l.sku} · Qty {l.qty}</div>

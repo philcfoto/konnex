@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { uniqueColours } from "@/lib/sizes";
-import type { Product } from "@/lib/types";
+import type { ProductSummary } from "@/lib/types";
 import { Price, Stars } from "./bits";
 import { ProductArt } from "./ProductArt";
 
-export function ProductCard({ p, colour, index }: { p: Product; colour?: string; index?: number }) {
-  const cols = uniqueColours(p.variants);
-  const show = cols.find((v) => v.colour === colour) ?? cols[0];
+export function ProductCard({ p, colour, index }: { p: ProductSummary; colour?: string; index?: number }) {
+  const cols = p.colours;
+  const show = cols.find((v) => v.colour === colour || v.family === colour) ?? cols[0];
   return (
     <Link className="card" href={`/p/${p.slug}?colour=${encodeURIComponent(show.colour)}`} data-slug={p.slug} data-index={index}>
       {p.was ? <span className="badge">Sale</span> : p.isNew ? <span className="badge new">New</span> : null}

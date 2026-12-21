@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import type { MenuItem } from "@/lib/menu";
 import { BasketCount } from "./Providers";
 
 function SearchBox() {
@@ -56,27 +57,43 @@ export function HeaderBar({ children }: { children: React.ReactNode }) {
   );
 }
 
-type Cat = { slug: string; name: string };
-
-/** Without the current path (static shell); CategoryNav adds the active state. */
-export function CategoryNavView({ categories, path = "" }: { categories: Cat[]; path?: string }) {
+/** Without the current address (static shell); CategoryNav adds the active state. */
+export function CategoryNavView({ menu, current = "" }: { menu: MenuItem[]; current?: string }) {
   return (
-    <nav className="cats" aria-label="Categories">
-      <Link href="/shop" className={path === "/shop" ? "on" : undefined} aria-current={path === "/shop" ? "page" : undefined}>All</Link>
-      {categories.map((c) => {
-        const on = path === `/c/${c.slug}`;
+    <nav className="cats" aria-label="Main menu">
+      {menu.map((m) => {
+        const on = current === m.href;
         return (
-          <Link key={c.slug} href={`/c/${c.slug}`} className={on ? "on" : undefined} aria-current={on ? "page" : undefined}>
-            {c.name}
-          </Link>
+          <div
+            key={m.name}
+            className="cat"
+            // Close the open menu once a link is chosen, until the pointer leaves it.
+            onClick={(e) => { e.currentTarget.dataset.closed = ""; (document.activeElement as HTMLElement | null)?.blur(); }}
+            onMouseLeave={(e) => { delete e.currentTarget.dataset.closed; }}
+            onFocus={(e) => { if (!e.currentTarget.matches(":hover")) delete e.currentTarget.dataset.closed; }}
+          >
+            <Link href={m.href} className={on ? "on" : undefined} aria-current={on ? "page" : undefined}>{m.name}</Link>
+            {m.groups.length > 0 && (
+              <div className="mega">
+                {m.groups.map((g) => (
+                  <div key={g.name}>
+                    <Link href={g.href} prefetch={false}><strong>{g.name}</strong></Link>
+                    {g.links.map((l) => <Link key={l.href} href={l.href} prefetch={false}>{l.name}</Link>)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         );
       })}
     </nav>
   );
 }
 
-export function CategoryNav({ categories }: { categories: Cat[] }) {
-  return <CategoryNavView categories={categories} path={usePathname()} />;
+export function CategoryNav({ menu }: { menu: MenuItem[] }) {
+  const path = usePathname();
+  const q = useSearchParams().toString();
+  return <CategoryNavView menu={menu} current={path + (q ? `?${q}` : "")} />;
 }
 
 export function TabBar() {

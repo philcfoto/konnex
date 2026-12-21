@@ -15,6 +15,22 @@
     },
     {
       "method": "GET",
+      "path": "/catalogue/nav"
+    },
+    {
+      "method": "GET",
+      "path": "/catalogue/popular"
+    },
+    {
+      "method": "GET",
+      "path": "/products"
+    },
+    {
+      "method": "GET",
+      "path": "/products/{slug}"
+    },
+    {
+      "method": "GET",
       "path": "/stock/{slug}"
     },
     {

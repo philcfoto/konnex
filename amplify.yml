@@ -16,6 +16,7 @@ applications:
         build:
           commands:
             - env | grep -E '^(KONNEX_API_URL|COGNITO_|REVALIDATE_SECRET|NEXT_PUBLIC_)' >> .env.production
+            - node ../../scripts/wait-for-api.mjs
             - npm run build
       artifacts:
         baseDirectory: .next

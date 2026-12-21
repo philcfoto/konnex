@@ -5,12 +5,17 @@ import { HeroSignup } from "@/components/HeroSignup";
 import { ListTracker } from "@/components/ListTracker";
 import { ProductArt } from "@/components/ProductArt";
 import { ProductCard } from "@/components/ProductCard";
-import { itemFromProduct } from "@/lib/analytics";
-import { getCatalogue } from "@/lib/catalogue";
-import type { Product } from "@/lib/types";
+import { itemFromSummary } from "@/lib/analytics";
+import { EVERYTHING, getListing, getNav } from "@/lib/catalogue";
+import type { ProductSummary } from "@/lib/types";
 
-function Rail({ id, name, products }: { id: string; name: string; products: Product[] }) {
-  const items = products.map((p, i) => itemFromProduct(p, null, 1, { index: i, item_list_id: id, item_list_name: name }));
+const TILES: [string, string][] = [
+  ["waterproof-jackets", "#2f5d8a"], ["walking-boots", "#8a5a33"], ["insulated-jackets", "#c9542a"], ["tents", "#4f6b3a"],
+  ["backpacks", "#1f7a80"], ["fleeces", "#8a6a8f"], ["sleeping-bags", "#9c2f4f"], ["camp-kitchen", "#4a5560"],
+];
+
+function Rail({ id, name, products }: { id: string; name: string; products: ProductSummary[] }) {
+  const items = products.map((p, i) => itemFromSummary(p, { index: i, item_list_id: id, item_list_name: name }));
   return (
     <ListTracker listId={id} listName={name} items={items}>
       <div className="rail">
@@ -23,15 +28,15 @@ function Rail({ id, name, products }: { id: string; name: string; products: Prod
 export default async function Home() {
   "use cache";
   cacheLife("hours");
-  const { categories, products } = await getCatalogue();
-  const newIn = products.filter((p) => p.isNew).slice(0, 8);
-  const offers = products.filter((p) => p.was).slice(0, 8);
+  const [nav, newest, sale] = await Promise.all([getNav(), getListing({ ...EVERYTHING, sort: "new" }), getListing({ ...EVERYTHING, sale: true })]);
+  const newIn = newest.products.filter((p) => p.isNew).slice(0, 8);
+  const offers = sale.products.slice(0, 8);
   return (
     <>
       <ArchInfo
         route="/"
         mode="static"
-        data="getCatalogue() from PostgreSQL, cached with 'use cache' (cacheLife hours, tag catalogue)"
+        data="Three small catalogue reads from PostgreSQL, cached with 'use cache' (cacheLife hours, tag catalogue)"
         cache="Prerendered at build; revalidated when an order or price change calls revalidateTag('catalogue')"
         why="Nothing on the home page is personal, so it is prebuilt HTML served from the CDN. Most visits never touch Lambda or PostgreSQL. The basket count and sign-up forms are small client islands."
       />
@@ -47,11 +52,11 @@ export default async function Home() {
       </div>
       <h2 className="section">Shop by category <Link href="/shop">See all</Link></h2>
       <div className="tiles">
-        {categories.slice(0, 8).map((c) => {
-          const p = products.find((x) => x.category === c.slug);
-          return (
-            <Link key={c.slug} className="tile" href={`/c/${c.slug}`}>
-              <ProductArt shape={c.shape} hex={p?.variants[0].hex ?? "#4a5560"} view={2} />
+        {TILES.map(([slug, hex]) => {
+          const c = nav.categories.find((x) => x.slug === slug);
+          return c && (
+            <Link key={slug} className="tile" href={`/c/${slug}`}>
+              <ProductArt shape={c.shape} hex={hex} view={2} />
               <span>{c.name}</span>
             </Link>
           );

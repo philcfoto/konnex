@@ -24,7 +24,7 @@ from faker import Faker
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from konnex_seed import catalogue  # noqa: E402
 from konnex_seed import reference as ref  # noqa: E402
-from konnex_seed.sqlout import Tables  # noqa: E402
+from konnex_seed.sqlout import PgArray, Tables  # noqa: E402
 
 N_CUSTOMERS = 2500
 SALE_START = datetime(2026, 11, 20, tzinfo=ref.UTC)   # current "was" prices dropped on this date
@@ -101,14 +101,17 @@ def build_catalogue(out):
     for pslug, pname, children in ref.PARENT_CATEGORIES:
         cid += 1
         cat_ids[pslug] = cid
-        out["category"].append({"id": cid, "parent_id": None, "slug": pslug, "name": pname, "sort_order": cid})
+        out["category"].append({"id": cid, "parent_id": None, "slug": pslug, "name": pname, "sort_order": cid,
+                                "shape": ref.PARENT_SHAPE[pslug]})
         for c in children:
             parent_of[c] = pslug
-    for i, (slug, name, *_rest) in enumerate(catalogue.CATEGORIES, 1):
+    for i, (slug, name, shape, *_rest) in enumerate(catalogue.CATEGORIES, 1):
         cid += 1
         cat_ids[slug] = cid
-        out["category"].append({"id": cid, "parent_id": cat_ids[parent_of[slug]], "slug": slug, "name": name, "sort_order": i})
+        out["category"].append({"id": cid, "parent_id": cat_ids[parent_of[slug]], "slug": slug, "name": name, "sort_order": i, "shape": shape})
 
+    cat_name = {slug: name for slug, name, *_rest in catalogue.CATEGORIES}
+    parent_name = {c: pname for _pslug, pname, children in ref.PARENT_CATEGORIES for c in children}
     attr_ids = {}
     variants = []  # dicts with id, product, sku, size, colour
     vid = 0
@@ -121,6 +124,8 @@ def build_catalogue(out):
             "gender": gender, "tagline": p["tagline"],
             "description": p["tagline"] + " " + ". ".join(p["features"]) + ".",
             "status": "live", "is_new": p["isNew"], "rating": p["rating"], "review_count": p["reviews"],
+            "keywords": f"{parent_name[p['category']]} {cat_name[p['category']]}",
+            "activities": PgArray(catalogue.ACTIVITIES[p["category"]]),
             "created_at": PRICE_START, "updated_at": PRICE_START,
         })
         out["product_category"].append({"product_id": p["id"], "category_id": cat_ids[p["category"]], "is_primary": True})
@@ -141,7 +146,7 @@ def build_catalogue(out):
             vid += 1
             out["variant"].append({
                 "id": vid, "product_id": p["id"], "sku": v["sku"], "colour": v["colour"],
-                "colour_hex": v["hex"], "size": v["size"], "status": "live",
+                "colour_hex": v["hex"], "colour_family": catalogue.COLOUR_FAMILY[v["colour"]], "size": v["size"], "status": "live",
             })
             if v["size"] in ("Regular", "Long"):
                 out["variant_option"].append({"variant_id": vid, "name": "Length", "value": v["size"]})

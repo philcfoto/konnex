@@ -9,7 +9,7 @@ import type { CloudFormationCustomResourceEvent } from "aws-lambda";
  * function inside the VPC with it. The password goes only into that one
  * invoke payload; it is never logged or written to CloudFormation.
  */
-export const handler = async (event: CloudFormationCustomResourceEvent | { action: "migrate" | "seed" }) => {
+export const handler = async (event: CloudFormationCustomResourceEvent | { action: "migrate" | "seed" | "grow" }) => {
   const isCfn = "RequestType" in event;
   if (isCfn && event.RequestType === "Delete") return { PhysicalResourceId: event.PhysicalResourceId };
   const action = isCfn ? "migrate" : event.action;

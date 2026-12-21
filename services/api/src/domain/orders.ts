@@ -271,7 +271,7 @@ const ORDER_VIEW_SQL = `
          o.delivery_pence, o.total_pence, o.vat_pence, d.code,
          (SELECT json_agg(json_build_object('sku', ol.sku, 'name', ol.product_name, 'qty', ol.quantity,
                   'unit', ol.unit_price_pence, 'total', ol.line_total_pence, 'colour', v.colour, 'size', v.size,
-                  'slug', p.slug, 'hex', v.colour_hex, 'category', c.slug) ORDER BY ol.id)
+                  'slug', p.slug, 'hex', v.colour_hex, 'category', c.slug, 'shape', c.shape) ORDER BY ol.id)
             FROM order_line ol JOIN variant v ON v.id = ol.variant_id JOIN product p ON p.id = v.product_id
             JOIN product_category pc ON pc.product_id = p.id AND pc.is_primary JOIN category c ON c.id = pc.category_id
            WHERE ol.order_id = o.id) AS lines

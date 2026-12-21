@@ -45,6 +45,17 @@ describe('network: no NAT gateway (ADR 0005)', () => {
   });
 });
 
+describe('API invoke permissions', () => {
+  test('each function behind the HTTP API has one invoke permission, so destroy never edits a policy in parallel', () => {
+    const perms = Object.values(dev.findResources('AWS::Lambda::Permission')).filter(
+      (r) => (r as { Properties: { Principal?: string } }).Properties.Principal === 'apigateway.amazonaws.com',
+    );
+    const targets = perms.map((r) => JSON.stringify((r as { Properties: { FunctionName: unknown } }).Properties.FunctionName));
+    expect(perms.length).toBeGreaterThan(0);
+    expect(new Set(targets).size).toBe(targets.length);
+  });
+});
+
 describe('database', () => {
   test('is a free-plan PostgreSQL 16 micro, private, encrypted, IAM auth on', () => {
     dev.hasResourceProperties('AWS::RDS::DBInstance', {

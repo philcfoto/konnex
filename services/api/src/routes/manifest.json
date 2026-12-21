@@ -180,6 +180,31 @@
       "method": "POST",
       "path": "/admin/segments/{segment}/export",
       "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/integrations",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/integrations/issues/{id}/retry",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/integrations/issues/{id}/dismiss",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/integrations/runs",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/integrations/outbox/relay",
+      "admin": true
     }
   ]
 }

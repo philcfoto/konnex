@@ -1,7 +1,7 @@
 import { relaySoon } from "../platform/outbox";
 import {
   backfillCandidates, customerSnapshot, customerSnapshots, reconcileInventory, recordExternalRefs, recordIntegrationIssues,
-  removeExternalRef, signupSnapshot,
+  recordIntegrationRun, removeExternalRef, signupSnapshot,
 } from "./crm";
 import { createPendingOrder, markPaid, orderForPayment } from "./orders";
 import { confirmEmail, smsSignupInfo, startEmailSignup, startSmsSignup, verifySms } from "./signup";
@@ -39,6 +39,7 @@ export const dataCommands = {
   recordExternalRefs,
   removeExternalRef,
   recordIntegrationIssues,
+  recordIntegrationRun,
 };
 
 export type DataCommands = typeof dataCommands;

@@ -508,3 +508,9 @@ h2.section a { font-size: 14px; font-weight: 600; }
 .admin-dl dd { margin: 0; }
 .admin-note { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; white-space: pre-wrap; }
 .admin-note .admin-sub { white-space: normal; }
+/* Admin step 4: integrations */
+.admin-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.admin-sub.err { color: var(--sale); }
+.admin-table.issues td:first-child, .admin-table.issues td:last-child { white-space: nowrap; }
+.admin-actions { flex-wrap: nowrap; }
+.admin-actions form, .admin-actions .admin-inline { display: flex; gap: 6px; align-items: center; margin: 0; }

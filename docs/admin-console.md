@@ -13,6 +13,7 @@ these screens:
 | Customers (`/admin/customers`) | Search by name, email or customer ID, and filter by RFM segment. Highest spend first, 50 a page, with email and SMS consent and whether the customer has reached Salesforce and Klaviyo. |
 | Customer (`/admin/customers/…`) | Value (orders, spend, RFM score, segments), addresses, orders, consent and its history, Salesforce and Klaviyo IDs, open sync issues, notes, Salesforce cases, discount codes, recent campaigns and admin changes. You can **turn email or SMS marketing on or off** (only when the customer asked), **add a note**, **issue a goodwill code**, **expire a code** and **send the customer to Salesforce and Klaviyo again**. The profile itself is changed by the customer in their account. |
 | Marketing (`/admin/marketing`) | Consent rates, sign-ups by channel and form, RFM segments with a **CSV download** (only customers with email consent, every download logged), campaign results, discount code take-up, and **issue or expire a promotion code**. |
+| Integrations (`/admin/integrations`) | Customers linked to Salesforce and Klaviyo, the `integration_issue` queue (open or resolved, by system and problem) with the customer or order behind each issue, recent reconcile and backfill runs, and the outbox (waiting events and the latest 15). You can **retry** an issue (the customer goes through the normal sync again, and the issue closes itself when that works), **dismiss** an issue you handled by hand (with a note), **start a reconcile or a backfill**, and **relay waiting outbox events now**. |
 | Audit log (`/admin/audit`) | Every change made in the console: who, when, before and after. |
 
 Every change is one transaction with an audit row and an outbox event:
@@ -29,6 +30,10 @@ Every change is one transaction with an audit row and an outbox event:
 | Issue a code | `discount_code` (single use, `SORRY-…` for a customer, your prefix or `KONNEX-…` otherwise, up to 50% off) | none |
 | Expire a code | `discount_code.expires_at` set to now | none |
 | Download a segment | nothing (audit row only) | none |
+| Retry an integration issue | nothing (the sync resolves the issue) | `customer.changed` (reason `admin_retry`) |
+| Dismiss an integration issue | `integration_issue.resolved_at` | none |
+| Start a reconcile or backfill (3 per 10 minutes) | nothing; the run records itself in `integration_run` | `integration.run_requested`, which Notify passes to the Reconcile function |
+| Relay waiting outbox events | `event_outbox.relayed_at` | the waiting events |
 
 After a catalogue or stock change, the console expires the storefront's
 cached catalogue at once, and the notify function also calls the
@@ -80,7 +85,6 @@ user to group**.
   role and checks it can't change customers, order totals or the audit log.
 - The console's pages are server-rendered, never cached and not indexed.
 
-## Coming next
-
-1. Integrations: the `integration_issue` queue, retries and an on-demand
-   reconcile.
+The admin function sits in the VPC with no route to the internet, so the
+console never calls Salesforce or Klaviyo itself: retries and runs go through
+the outbox like every other change.

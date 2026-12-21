@@ -3,6 +3,7 @@ import type { DataPort } from "../platform/data-port";
 import type { EventRecord } from "../platform/events";
 import type { ChangeOrigin } from "./crm";
 import { SyncError, syncCustomer, trackPlacedOrder, welcomeCodeIssued, welcomeReminder } from "./crm-sync";
+import { runJob, type RunRequest } from "./reconcile";
 
 /**
  * Outbound events, handled outside the VPC. The order confirmation email and
@@ -55,6 +56,22 @@ export async function handleOutbound(e: EventRecord, data: DataPort): Promise<st
     case "stock.adjusted":
       done.push(`revalidate:${await revalidateStorefront()}`);
       break;
+    // Admin console step 4: a reconcile or backfill asked for on demand. In
+    // AWS it goes to the Reconcile function (5 minute timeout) without
+    // waiting; locally it runs here.
+    case "integration.run_requested": {
+      const req = { ...(p as RunRequest), trigger: "admin" } as RunRequest;
+      const fn = process.env.RECONCILE_FUNCTION;
+      if (fn) {
+        const { InvokeCommand, LambdaClient } = await import("@aws-sdk/client-lambda");
+        await new LambdaClient({}).send(new InvokeCommand({ FunctionName: fn, InvocationType: "Event", Payload: new TextEncoder().encode(JSON.stringify(req)) }));
+        done.push("reconcile:invoked");
+      } else {
+        await runJob(data, req);
+        done.push("reconcile:ran");
+      }
+      break;
+    }
     case "welcome.reminder_due":
       done.push(await welcomeReminder(data, String(p.signup_ref)));
       break;

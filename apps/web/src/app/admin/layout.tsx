@@ -17,6 +17,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           <Link href="/admin/products">Products</Link>
           <Link href="/admin/customers">Customers</Link>
           <Link href="/admin/marketing">Marketing</Link>
+          <Link href="/admin/integrations">Integrations</Link>
           <Link href="/admin/audit">Audit log</Link>
         </nav>
         <div className="admin-bar-end">

@@ -10,12 +10,13 @@ import { createHash, randomBytes } from "node:crypto";
 export const OAUTH_COOKIE = "kx_oauth";
 
 export function cognito(): { domain: string; clientId: string } | null {
-  const domain = process.env.COGNITO_DOMAIN?.replace(/\/$/, "");
-  const clientId = process.env.COGNITO_CLIENT_ID;
+  // Trimmed: a value pasted into the Amplify console can carry a stray space.
+  const domain = process.env.COGNITO_DOMAIN?.trim().replace(/\/$/, "");
+  const clientId = process.env.COGNITO_CLIENT_ID?.trim();
   return domain && clientId ? { domain, clientId } : null;
 }
 
-export const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+export const siteUrl = () => (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").trim().replace(/\/$/, "");
 export const callbackUrl = () => `${siteUrl()}/auth/callback`;
 
 export function pkce(): { verifier: string; challenge: string; state: string } {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyFilters, facets, readFilters, sortProducts, toQuery } from "./filters";
+import { applyFilters, facets, pageLinks, paginate, readFilters, readPage, sortProducts, toQuery } from "./filters";
 import { sizeRank } from "./sizes";
 import type { Product } from "./types";
 
@@ -54,5 +54,26 @@ describe("filters", () => {
 describe("catalogue helpers", () => {
   it("orders letter sizes before shoe sizes", () => {
     expect(["UK 10", "XL", "UK 7", "S"].sort((a, b) => sizeRank(a) - sizeRank(b))).toEqual(["S", "XL", "UK 7", "UK 10"]);
+  });
+});
+
+describe("paging", () => {
+  const nums = Array.from({ length: 100 }, (_, i) => i + 1);
+
+  it("reads the page from the URL and falls back to 1", () => {
+    expect(readPage({ page: "3" })).toBe(3);
+    for (const page of [undefined, "0", "-2", "x"]) expect(readPage({ page })).toBe(1);
+  });
+
+  it("cuts a list into pages of 48", () => {
+    expect(paginate(nums, 1)).toMatchObject({ page: 1, pages: 3, start: 0 });
+    expect(paginate(nums, 3).items).toEqual([97, 98, 99, 100]);
+    expect(paginate(nums, 99).page).toBe(3);
+    expect(paginate([], 1)).toEqual({ items: [], page: 1, pages: 1, start: 0 });
+  });
+
+  it("links the first, last and neighbouring pages", () => {
+    expect(pageLinks(1, 3)).toEqual([1, 2, 3]);
+    expect(pageLinks(10, 32)).toEqual([1, null, 9, 10, 11, null, 32]);
   });
 });

@@ -40,6 +40,35 @@ export function readFilters(sp: Params): Filters {
   };
 }
 
+export const PAGE_SIZE = 48;
+
+/** The page number in the URL, from 1. Filters leave it out, so changing one goes back to page 1. */
+export function readPage(sp: Params): number {
+  const n = Number.parseInt(one(sp.page) ?? "", 10);
+  return Number.isFinite(n) && n > 1 ? n : 1;
+}
+
+/** One page of a list. A page past the end shows the last one. */
+export function paginate<T>(list: T[], page: number, size = PAGE_SIZE) {
+  const pages = Math.max(1, Math.ceil(list.length / size));
+  const current = Math.min(Math.max(1, page), pages);
+  const start = (current - 1) * size;
+  return { items: list.slice(start, start + size), page: current, pages, start };
+}
+
+/** Page numbers to link to: first, last and the current page's neighbours; null is a gap. */
+export function pageLinks(page: number, pages: number): (number | null)[] {
+  const out: (number | null)[] = [];
+  let last = 0;
+  for (let n = 1; n <= pages; n++) {
+    if (n !== 1 && n !== pages && Math.abs(n - page) > 1) continue;
+    if (n - last > 1) out.push(null);
+    out.push(n);
+    last = n;
+  }
+  return out;
+}
+
 export function toQuery(f: Filters, extra: Record<string, string> = {}): string {
   const p = new URLSearchParams(extra);
   (["brand", "gender", "size", "colour"] as const).forEach((k) => f[k].forEach((v) => p.append(k, v)));

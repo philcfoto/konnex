@@ -121,6 +121,9 @@ h2.section a { font-size: 14px; font-weight: 600; }
 .dots i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); }
 
 /* Listing */
+.pager { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px; margin: 24px 0; }
+.pager a { min-width: 44px; min-height: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font-weight: 600; text-decoration: none; }
+.pager a[aria-current="page"] { background: var(--brand); border-color: var(--brand); color: #fff; }
 .list-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 16px 0 12px; flex-wrap: wrap; }
 .list-head h1 { font-size: 24px; margin: 0; }
 .list-head .meta { color: var(--soft); font-size: 14px; }

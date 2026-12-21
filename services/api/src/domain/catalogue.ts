@@ -37,8 +37,9 @@ type Row = {
 };
 
 /**
- * The whole live catalogue in one query: 100 products and ~836 variants is
- * small enough to send whole. The storefront caches it ('use cache', tag
+ * The whole live catalogue in one query: at 1,500 products it is about 2 MB.
+ * Lambda responses stop at 6 MB, so past roughly 4,000 products the listings
+ * need their own paged queries instead. The storefront caches it ('use cache', tag
  * 'catalogue') and prerenders every page from it, so this runs at build
  * time and on revalidation, not per visit.
  */
@@ -59,7 +60,11 @@ export async function getCatalogue(): Promise<Catalogue> {
                      'available', coalesce(s.available, 0)) ORDER BY v.id)
               FROM variant v
               JOIN current_price cp ON cp.variant_id = v.id
-              LEFT JOIN available_stock s ON s.variant_id = v.id
+              -- Not the available_stock view: inside this per-product subquery
+              -- Postgres would total the whole stock table once per product.
+              LEFT JOIN LATERAL (
+                SELECT sum(sl.on_hand - sl.reserved)::int AS available
+                  FROM stock_level sl WHERE sl.variant_id = v.id) s ON true
              WHERE v.product_id = p.id AND v.status = 'live') AS variants
       FROM product p
       JOIN brand b ON b.id = p.brand_id

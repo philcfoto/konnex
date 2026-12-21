@@ -16,7 +16,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export type Actor = { sub: string; email: string | null };
 export const actorOf = (c: Claims): Actor => ({ sub: c.sub, email: c.email ?? null });
 
-async function audit(c: PoolClient, actor: Actor, action: string, entity: string, entityId: string, before: unknown, after: unknown) {
+export async function audit(c: PoolClient, actor: Actor, action: string, entity: string, entityId: string, before: unknown, after: unknown) {
   await c.query(
     `INSERT INTO admin_audit (actor_sub, actor_email, action, entity, entity_id, before, after) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
     [actor.sub, actor.email, action, entity, entityId, before == null ? null : JSON.stringify(before), after == null ? null : JSON.stringify(after)],

@@ -43,5 +43,5 @@ Salesforce and Klaviyo would drift.
 - The admin role's grants are the console's feature list. A test logs in as
   that role and checks that it can't write anything else.
 - Built in steps: (1) dashboard, orders, dispatch, audit log; (2) catalogue
-  and stock editing with storefront revalidation; (3) customers and
+  and stock editing with storefront revalidation (`0014_admin_catalogue.sql`); (3) customers and
   marketing, with Salesforce and Klaviyo re-sync; (4) integrations screen.

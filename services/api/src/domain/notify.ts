@@ -49,6 +49,12 @@ export async function handleOutbound(e: EventRecord, data: DataPort): Promise<st
     case "signup.confirmed":
       done.push(await welcomeCodeIssued(data, String(p.signup_ref)));
       break;
+    // Admin console catalogue and stock changes (ADR 0011): refresh the
+    // storefront's cached catalogue so prices, copy and stock show at once.
+    case "product.changed":
+    case "stock.adjusted":
+      done.push(`revalidate:${await revalidateStorefront()}`);
+      break;
     case "welcome.reminder_due":
       done.push(await welcomeReminder(data, String(p.signup_ref)));
       break;

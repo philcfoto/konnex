@@ -135,6 +135,51 @@
       "method": "POST",
       "path": "/admin/variants/{sku}/stock",
       "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/customers",
+      "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/customers/{ref}",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/{ref}/consent",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/{ref}/notes",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/{ref}/resync",
+      "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/marketing",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/discount-codes",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/discount-codes/{code}/expire",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/segments/{segment}/export",
+      "admin": true
     }
   ]
 }

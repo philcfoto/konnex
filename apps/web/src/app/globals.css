@@ -494,3 +494,12 @@ h2.section a { font-size: 14px; font-weight: 600; }
 .admin-status.s-draft { background: #eceeec; }
 .admin-status.s-archived { background: #f6e1df; color: var(--sale); }
 .admin-table td.mono { white-space: nowrap; }
+/* Admin step 3: customers and marketing */
+.admin-status.s-used { background: #e3ecf6; color: #1d4a7a; }
+.admin-status.s-expired, .admin-status.s-off { background: #f6e1df; color: var(--sale); }
+.admin-status.s-on { background: var(--brand-tint); color: var(--brand); }
+.admin-dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; font-size: 14px; }
+.admin-dl dt { color: var(--soft); }
+.admin-dl dd { margin: 0; }
+.admin-note { border-top: 1px solid var(--line); padding: 10px 0; font-size: 14px; white-space: pre-wrap; }
+.admin-note .admin-sub { white-space: normal; }

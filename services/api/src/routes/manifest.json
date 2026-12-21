@@ -205,6 +205,26 @@
       "method": "POST",
       "path": "/admin/integrations/outbox/relay",
       "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/{ref}/profile",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/{ref}/addresses",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/{ref}/addresses/{id}",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/customers/{ref}/addresses/{id}/remove",
+      "admin": true
     }
   ]
 }

@@ -49,12 +49,12 @@ describe('network: no NAT gateway (ADR 0005)', () => {
 });
 
 describe('database access from a laptop (ADR 0011)', () => {
-  test('a free Instance Connect Endpoint and a nano Arm bastion, no public IP, IMDSv2, encrypted disk', () => {
+  test('a free Instance Connect Endpoint and a Free Tier micro Arm bastion, no public IP, IMDSv2, encrypted disk', () => {
     dev.resourceCountIs('AWS::EC2::InstanceConnectEndpoint', 1);
     dev.hasResourceProperties('AWS::EC2::InstanceConnectEndpoint', { PreserveClientIp: false });
     dev.resourceCountIs('AWS::EC2::Instance', 1);
     dev.hasResourceProperties('AWS::EC2::Instance', {
-      InstanceType: 't4g.nano',
+      InstanceType: 't4g.micro',
       InstanceInitiatedShutdownBehavior: 'stop',
       BlockDeviceMappings: [Match.objectLike({ Ebs: Match.objectLike({ Encrypted: true, VolumeType: 'gp3', VolumeSize: 8 }) })],
       Tags: Match.arrayWith([{ Key: 'konnex:bastion', Value: 'dev' }]),

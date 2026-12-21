@@ -1,7 +1,9 @@
 import { z } from "zod";
 import { actorOf, CARRIERS, dispatchOrder, getDashboard, getOrderDetail, listAudit, listOrders, ORDER_STATUSES } from "../domain/admin";
 import { adjustStock, getProductDetail, listProducts, PRODUCT_STATUSES, setPrice, STOCK_REASONS, updateProduct } from "../domain/admin-catalogue";
-import { addNote, exportSegment, expireCode, getCustomerDetail, getMarketing, issueCode, listCustomers, resync, setConsent } from "../domain/admin-customers";
+import {
+  addNote, exportSegment, expireCode, getCustomerDetail, getMarketing, issueCode, listCustomers, removeAddress, resync, saveAddress, setConsent, updateProfile,
+} from "../domain/admin-customers";
 import { dismissIssue, getIntegrations, relayNow, requestRun, retryIssue } from "../domain/admin-integrations";
 import { badRequest, notFound } from "../platform/errors";
 import { json, parseBody, type Route } from "../platform/http";
@@ -36,6 +38,27 @@ const StockAdjustment = z.object({
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SEGMENT = /^[a-z_]{2,40}$/;
 const ISSUE_ID = /^\d{1,12}$/;
+const blankToNull = (v: unknown) => (typeof v === "string" && v.trim() === "" ? null : v);
+const Profile = z.object({
+  firstName: z.string().trim().min(1).max(60),
+  lastName: z.string().trim().min(1).max(60),
+  email: z.string().trim().toLowerCase().email().max(200),
+  // UK mobiles and landlines as E.164, as the customer table requires.
+  phone: z.preprocess(blankToNull, z.string().trim().regex(/^\+44[0-9]{9,10}$/).nullable()),
+  dateOfBirth: z.preprocess(blankToNull, z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((d) => {
+    const t = Date.parse(d);
+    return !Number.isNaN(t) && t < Date.now() - 13 * 365.25 * 864e5 && t > Date.parse("1900-01-01");
+  }).nullable()),
+});
+const Address = z.object({
+  line1: z.string().trim().min(1).max(100),
+  line2: z.preprocess(blankToNull, z.string().trim().max(100).nullable()).default(null),
+  town: z.string().trim().min(1).max(60),
+  county: z.preprocess(blankToNull, z.string().trim().max(60).nullable()).default(null),
+  postcode: z.string().trim().toUpperCase().transform((p) => p.replace(/\s+/g, "").replace(/^(.+)(\d[A-Z]{2})$/, "$1 $2"))
+    .pipe(z.string().regex(/^[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}$/)),
+  isDefault: z.boolean().default(false),
+});
 const SYSTEM = /^[a-z_]{2,20}$/;
 const Dismiss = z.object({ note: z.string().trim().min(3).max(500) });
 const RunRequest = z.discriminatedUnion("kind", [
@@ -321,5 +344,46 @@ export const adminRoutes: Route[] = [
     path: "/admin/integrations/outbox/relay",
     admin: true,
     handler: async (req) => json(await relayNow(actorOf(req.claims!))),
+  },
+  // Full customer editing (0017_admin_customer_edit.sql).
+  {
+    method: "POST",
+    path: "/admin/customers/{ref}/profile",
+    admin: true,
+    handler: async (req) => {
+      if (!UUID.test(req.params.ref)) throw notFound("Customer not found");
+      const input = parseBody(req, Profile, "Check the details: first and last name, a valid email, a UK phone as +44… and a date of birth (at least 13 years ago)");
+      return json(await updateProfile(actorOf(req.claims!), req.params.ref, input));
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/customers/{ref}/addresses",
+    admin: true,
+    handler: async (req) => {
+      if (!UUID.test(req.params.ref)) throw notFound("Customer not found");
+      await saveAddress(actorOf(req.claims!), req.params.ref, null, parseBody(req, Address, "Enter the first line, town and a UK postcode"));
+      return json({ ok: true }, 201);
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/customers/{ref}/addresses/{id}",
+    admin: true,
+    handler: async (req) => {
+      if (!UUID.test(req.params.ref) || !ISSUE_ID.test(req.params.id)) throw notFound("Address not found");
+      await saveAddress(actorOf(req.claims!), req.params.ref, Number(req.params.id), parseBody(req, Address, "Enter the first line, town and a UK postcode"));
+      return json({ ok: true });
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/customers/{ref}/addresses/{id}/remove",
+    admin: true,
+    handler: async (req) => {
+      if (!UUID.test(req.params.ref) || !ISSUE_ID.test(req.params.id)) throw notFound("Address not found");
+      await removeAddress(actorOf(req.claims!), req.params.ref, Number(req.params.id));
+      return json({ ok: true });
+    },
   },
 ];

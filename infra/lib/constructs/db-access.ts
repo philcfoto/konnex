@@ -69,7 +69,9 @@ export class DbAccess extends Construct {
       vpc,
       vpcSubnets: { subnets: [subnet] },
       securityGroup: bastionSg,
-      instanceType: ec2.InstanceType.of(ec2.InstanceClass.BURSTABLE4_GRAVITON, ec2.InstanceSize.NANO),
+      // t4g.micro, not nano: a Free plan account may only launch Free Tier
+      // eligible types, and t4g.nano isn't one (CREATE_FAILED, 2026-12-21).
+      instanceType: ec2.InstanceType.of(ec2.InstanceClass.BURSTABLE4_GRAVITON, ec2.InstanceSize.MICRO),
       // Amazon Linux 2023 ships sshd and ec2-instance-connect, so nothing has
       // to be installed (there is no internet to install from). The image is
       // resolved at each deploy: a new AMI replaces the bastion, which keeps it

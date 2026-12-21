@@ -44,7 +44,9 @@ Salesforce and Klaviyo would drift.
   that role and checks that it can't write anything else.
 - Built in steps: (1) dashboard, orders, dispatch, audit log; (2) catalogue
   and stock editing with storefront revalidation (`0014_admin_catalogue.sql`); (3) customers and
-  marketing, "ops edits only": consent, notes, codes and Salesforce/Klaviyo
-  re-sync, no profile edits (`0015_admin_customers.sql`); (4) integrations screen: issue queue, retry and dismiss, reconcile and
+  marketing: consent, notes, codes and Salesforce/Klaviyo re-sync
+  (`0015_admin_customers.sql`), then full profile and address editing at
+  Phil's request (`0017_admin_customer_edit.sql`; PostgreSQL owns these
+  fields and Salesforce edits to them are overwritten by the next sync); (4) integrations screen: issue queue, retry and dismiss, reconcile and
   backfill on demand through the outbox and Notify, outbox relay
   (`0016_admin_integrations.sql`, which adds `integration_run`).

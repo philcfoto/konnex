@@ -6,10 +6,12 @@ import { audit, listAudit, type Actor, type AuditRow } from "./admin";
 import { emitCustomerChanged } from "./crm";
 
 // Admin console step 3: customers and marketing (ADR 0011), grants in
-// 0015_admin_customers.sql. "Ops edits only": the console shows everything
-// about a customer but changes only consent, notes and discount codes, and
-// can push a customer to Salesforce and Klaviyo again. Profile and case work
-// stays with the customer's account and Salesforce (ADR 0006).
+// 0015_admin_customers.sql and 0017_admin_customer_edit.sql. The console
+// shows everything about a customer and changes consent, notes, discount
+// codes, the profile (name, email, phone, date of birth) and addresses, and
+// can push a customer to Salesforce and Klaviyo again. PostgreSQL owns the
+// profile; every change goes out as customer.changed. Cases stay in
+// Salesforce (ADR 0006).
 
 export type CustomerRow = {
   ref: string; name: string; email: string; segment: string | null; orders: number; spend: number;
@@ -70,7 +72,7 @@ export type CustomerDetail = {
   since: string; hasLogin: boolean;
   metrics: { orders: number; spend: number; aov: number | null; firstOrderAt: string | null; lastOrderAt: string | null; segment: string | null; r: number | null; f: number | null; m: number | null } | null;
   segments: string[];
-  addresses: { lines: string; isDefault: boolean }[];
+  addresses: { id: number; line1: string; line2: string | null; town: string; county: string | null; postcode: string; lines: string; isDefault: boolean }[];
   consent: { channel: string; granted: boolean; source: string; at: string }[];
   current: { email: boolean; sms: boolean };
   orders: { orderNumber: string; placedAt: string; status: string; total: number; channel: string }[];
@@ -105,8 +107,8 @@ export async function getCustomerDetail(ref: string): Promise<CustomerDetail | n
       [id],
     ),
     query<{ name: string }>(`SELECT s.name FROM customer_segment cs JOIN segment s ON s.id = cs.segment_id WHERE cs.customer_id = $1 ORDER BY s.id`, [id]),
-    query<{ line1: string; line2: string | null; town: string; county: string | null; postcode: string; is_default: boolean }>(
-      `SELECT line1, line2, town, county, postcode, is_default FROM address WHERE customer_id = $1 ORDER BY is_default DESC, id`,
+    query<{ id: string; line1: string; line2: string | null; town: string; county: string | null; postcode: string; is_default: boolean }>(
+      `SELECT id, line1, line2, town, county, postcode, is_default FROM address WHERE customer_id = $1 ORDER BY is_default DESC, id`,
       [id],
     ),
     query<{ channel: string; granted: boolean; source: string; captured_at: Date }>(
@@ -152,7 +154,10 @@ export async function getCustomerDetail(ref: string): Promise<CustomerDetail | n
         }
       : null,
     segments: segments.map((s) => s.name),
-    addresses: addresses.map((a) => ({ lines: [a.line1, a.line2, a.town, a.county, a.postcode].filter(Boolean).join(", "), isDefault: a.is_default })),
+    addresses: addresses.map((a) => ({
+      id: Number(a.id), line1: a.line1, line2: a.line2, town: a.town, county: a.county, postcode: a.postcode,
+      lines: [a.line1, a.line2, a.town, a.county, a.postcode].filter(Boolean).join(", "), isDefault: a.is_default,
+    })),
     consent: consent.map((x) => ({ channel: x.channel, granted: x.granted, source: x.source, at: x.captured_at.toISOString() })),
     current: { email: now("email"), sms: now("sms") },
     orders: orders.map((o) => ({ orderNumber: o.order_number, placedAt: o.placed_at.toISOString(), status: o.status, total: o.total_pence, channel: o.channel })),
@@ -345,4 +350,105 @@ export async function exportSegment(actor: Actor, segment: string): Promise<{ ro
   );
   await tx((c) => audit(c, actor, "segment.export", "segment", segment, null, { rows: rows.length, consent: "email" }));
   return { rows: rows.map((r) => ({ ref: r.customer_ref, firstName: r.first_name, email: r.email })) };
+}
+
+// ---------- Full customer editing (0017_admin_customer_edit.sql) ----------
+
+type Tx = Parameters<Parameters<typeof tx>[0]>[0];
+
+export type ProfileInput = { firstName: string; lastName: string; email: string; phone: string | null; dateOfBirth: string | null };
+
+/**
+ * Corrects a customer's profile. Only changed fields are written and
+ * audited; any change goes to Salesforce and Klaviyo. A customer with a
+ * login keeps their sign-in email: Cognito holds it and the admin function
+ * has no route to Cognito (ADR 0009). Changing it needs a Cognito step
+ * outside the VPC, not built yet.
+ */
+export async function updateProfile(actor: Actor, ref: string, input: ProfileInput): Promise<{ changed: string[] }> {
+  const changed = await tx(async (c) => {
+    const r = await c.query<{ id: string; first_name: string; last_name: string; email: string; phone_e164: string | null; dob: string | null; cognito_sub: string | null }>(
+      `SELECT id, first_name, last_name, email::text AS email, phone_e164, to_char(date_of_birth, 'YYYY-MM-DD') AS dob, cognito_sub
+         FROM customer WHERE customer_ref = $1 AND deleted_at IS NULL`,
+      [ref],
+    );
+    const cur = r.rows[0];
+    if (!cur) throw new ApiError(404, "Customer not found");
+    const before: Record<string, unknown> = { firstName: cur.first_name, lastName: cur.last_name, email: cur.email.toLowerCase(), phone: cur.phone_e164, dateOfBirth: cur.dob };
+    const after: Record<string, unknown> = { ...input, email: input.email.toLowerCase() };
+    const keys = Object.keys(after).filter((k) => (before[k] ?? null) !== (after[k] ?? null));
+    if (!keys.length) return [];
+    if (keys.includes("email") && cur.cognito_sub) {
+      throw new ApiError(409, "This customer signs in with this email, which Cognito holds, so it can't be changed here yet. Everything else can.");
+    }
+    if (keys.includes("email")) {
+      const dupe = await c.query(`SELECT 1 FROM customer WHERE email = $1 AND deleted_at IS NULL AND id <> $2`, [after.email, cur.id]);
+      if (dupe.rowCount) throw new ApiError(409, "Another customer already uses that email");
+    }
+    const cols: Record<string, string> = { firstName: "first_name", lastName: "last_name", email: "email", phone: "phone_e164", dateOfBirth: "date_of_birth" };
+    await c.query(
+      `UPDATE customer SET ${keys.map((k, i) => `${cols[k]} = $${i + 2}`).join(", ")} WHERE id = $1`,
+      [cur.id, ...keys.map((k) => after[k] ?? null)],
+    );
+    // SMS consent needs a number: withdraw it when the phone is removed.
+    if (keys.includes("phone") && !input.phone) {
+      const sms = await c.query<{ granted: boolean }>(`SELECT granted FROM current_consent WHERE customer_id = $1 AND channel = 'sms'`, [cur.id]);
+      if (sms.rows[0]?.granted) await c.query(`INSERT INTO consent (customer_id, channel, granted, source) VALUES ($1, 'sms', false, 'admin')`, [cur.id]);
+    }
+    await emitCustomerChanged(c, cur.id, "admin_edit", "konnex", { fields: keys });
+    await audit(c, actor, "customer.edit", "customer", ref,
+      Object.fromEntries(keys.map((k) => [k, before[k] ?? null])), Object.fromEntries(keys.map((k) => [k, after[k] ?? null])));
+    return keys;
+  });
+  if (changed.length) await relaySoon();
+  return { changed };
+}
+
+export type AddressInput = { line1: string; line2: string | null; town: string; county: string | null; postcode: string; isDefault: boolean };
+
+async function customerIdIn(c: Tx, ref: string): Promise<string> {
+  const r = await c.query<{ id: string }>(`SELECT id FROM customer WHERE customer_ref = $1 AND deleted_at IS NULL`, [ref]);
+  if (!r.rows[0]) throw new ApiError(404, "Customer not found");
+  return r.rows[0].id;
+}
+
+/** Adds an address (id null) or corrects one. Orders keep their own copy of the address they shipped to. */
+export async function saveAddress(actor: Actor, ref: string, id: number | null, a: AddressInput): Promise<void> {
+  await tx(async (c) => {
+    const cid = await customerIdIn(c, ref);
+    let before: unknown = null;
+    if (id != null) {
+      const r = await c.query(`SELECT line1, line2, town, county, postcode, is_default FROM address WHERE id = $1 AND customer_id = $2`, [id, cid]);
+      if (!r.rowCount) throw new ApiError(404, "Address not found");
+      before = r.rows[0];
+    }
+    const others = await c.query(`SELECT 1 FROM address WHERE customer_id = $1 AND id IS DISTINCT FROM $2`, [cid, id]);
+    const isDefault = a.isDefault || others.rowCount === 0;
+    if (isDefault) await c.query(`UPDATE address SET is_default = false WHERE customer_id = $1 AND is_default AND id IS DISTINCT FROM $2`, [cid, id]);
+    const vals = [a.line1, a.line2, a.town, a.county, a.postcode, isDefault];
+    if (id == null) {
+      await c.query(`INSERT INTO address (customer_id, line1, line2, town, county, postcode, is_default) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [cid, ...vals]);
+    } else {
+      await c.query(`UPDATE address SET line1 = $2, line2 = $3, town = $4, county = $5, postcode = $6, is_default = $7 WHERE id = $1`, [id, ...vals]);
+    }
+    await emitCustomerChanged(c, cid, "admin_edit", "konnex", { fields: ["address"] });
+    await audit(c, actor, id == null ? "address.add" : "address.edit", "customer", ref, before, { ...a, isDefault });
+  });
+  await relaySoon();
+}
+
+export async function removeAddress(actor: Actor, ref: string, id: number): Promise<void> {
+  await tx(async (c) => {
+    const cid = await customerIdIn(c, ref);
+    const r = await c.query<{ is_default: boolean }>(
+      `DELETE FROM address WHERE id = $1 AND customer_id = $2 RETURNING line1, line2, town, county, postcode, is_default`, [id, cid]);
+    if (!r.rowCount) throw new ApiError(404, "Address not found");
+    // Keep a default while other addresses remain.
+    if (r.rows[0].is_default) {
+      await c.query(`UPDATE address SET is_default = true WHERE id = (SELECT min(id) FROM address WHERE customer_id = $1)`, [cid]);
+    }
+    await emitCustomerChanged(c, cid, "admin_edit", "konnex", { fields: ["address"] });
+    await audit(c, actor, "address.remove", "customer", ref, r.rows[0], null);
+  });
+  await relaySoon();
 }

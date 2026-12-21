@@ -514,3 +514,6 @@ h2.section a { font-size: 14px; font-weight: 600; }
 .admin-table.issues td:first-child, .admin-table.issues td:last-child { white-space: nowrap; }
 .admin-actions { flex-wrap: nowrap; }
 .admin-actions form, .admin-actions .admin-inline { display: flex; gap: 6px; align-items: center; margin: 0; }
+.admin-address { border-top: 1px solid var(--line); padding: 8px 0; font-size: 14px; }
+.admin-address summary { cursor: pointer; display: flex; gap: 8px; align-items: center; }
+.admin-address form { margin-top: 8px; }

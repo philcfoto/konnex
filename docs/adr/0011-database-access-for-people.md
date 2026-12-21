@@ -10,7 +10,7 @@ only with Aurora.
 
 **Decision.** A free EC2 Instance Connect Endpoint in one isolated subnet
 lets an IAM-authorised user open SSH (it only forwards ports 22 and 3389) to
-a t4g.nano Amazon Linux 2023 bastion with no public IP. SSH forwards a local
+a t4g.micro Amazon Linux 2023 bastion (nano is not Free Tier eligible) with no public IP. SSH forwards a local
 port to RDS on 5432. Keys are pushed for 60 seconds per session with
 SendSSHPublicKey, so the bastion holds no standing key. The bastion stops
 itself after 30 idle minutes and `scripts/db-connect.sh` starts it again. The

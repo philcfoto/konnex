@@ -62,3 +62,56 @@ export async function expireCode(formData: FormData) {
   if (!CODE_RE.test(code)) redirect(`/admin/customers/${ref}`);
   await run(ref, `/admin/discount-codes/${code}/expire`, {}, `${code} expired.`);
 }
+
+const text = (formData: FormData, k: string) => String(formData.get(k) ?? "").trim();
+
+/** "07700 900123" or "+44 7700 900123" to +447700900123; anything else is passed on for the API to refuse. */
+function e164(v: string): string | null {
+  const s = v.replace(/[\s()-]/g, "");
+  if (!s) return null;
+  if (/^0\d{9,10}$/.test(s)) return `+44${s.slice(1)}`;
+  if (/^44\d{9,10}$/.test(s)) return `+${s}`;
+  return s;
+}
+
+export async function saveProfile(formData: FormData) {
+  const ref = refOf(formData);
+  await run(
+    ref,
+    `/admin/customers/${ref}/profile`,
+    {
+      firstName: text(formData, "firstName"),
+      lastName: text(formData, "lastName"),
+      email: text(formData, "email"),
+      phone: e164(text(formData, "phone")),
+      dateOfBirth: text(formData, "dateOfBirth") || null,
+    },
+    "Details saved and queued for Salesforce and Klaviyo.",
+  );
+}
+
+export async function saveAddress(formData: FormData) {
+  const ref = refOf(formData);
+  const id = text(formData, "id");
+  if (id && !/^\d{1,12}$/.test(id)) redirect(`/admin/customers/${ref}`);
+  await run(
+    ref,
+    id ? `/admin/customers/${ref}/addresses/${id}` : `/admin/customers/${ref}/addresses`,
+    {
+      line1: text(formData, "line1"),
+      line2: text(formData, "line2"),
+      town: text(formData, "town"),
+      county: text(formData, "county"),
+      postcode: text(formData, "postcode"),
+      isDefault: formData.get("isDefault") === "on",
+    },
+    id ? "Address saved." : "Address added.",
+  );
+}
+
+export async function removeAddress(formData: FormData) {
+  const ref = refOf(formData);
+  const id = text(formData, "id");
+  if (!/^\d{1,12}$/.test(id)) redirect(`/admin/customers/${ref}`);
+  await run(ref, `/admin/customers/${ref}/addresses/${id}/remove`, {}, "Address removed.");
+}

@@ -118,7 +118,7 @@ export type CustomerDetail = {
   since: string; hasLogin: boolean;
   metrics: { orders: number; spend: number; aov: number | null; firstOrderAt: string | null; lastOrderAt: string | null; segment: string | null; r: number | null; f: number | null; m: number | null } | null;
   segments: string[];
-  addresses: { lines: string; isDefault: boolean }[];
+  addresses: { id: number; line1: string; line2: string | null; town: string; county: string | null; postcode: string; lines: string; isDefault: boolean }[];
   consent: { channel: string; granted: boolean; source: string; at: string }[];
   current: { email: boolean; sms: boolean };
   orders: { orderNumber: string; placedAt: string; status: string; total: number; channel: string }[];

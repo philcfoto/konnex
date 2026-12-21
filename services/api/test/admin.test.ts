@@ -127,7 +127,7 @@ describe.skipIf(!DB)("admin API against PostgreSQL, as the admin database user",
   });
 
   it("can't write outside what the console needs", async () => {
-    await expect(query(`UPDATE customer SET first_name = 'x' WHERE id = 1`)).rejects.toThrow(/permission denied/);
+    await expect(query(`UPDATE customer SET source = 'import' WHERE id = 1`)).rejects.toThrow(/permission denied/);
     await expect(query(`DELETE FROM admin_audit`)).rejects.toThrow(/permission denied/);
     await expect(query(`UPDATE admin_audit SET action = 'x'`)).rejects.toThrow(/permission denied/);
     await expect(query(`UPDATE orders SET total_pence = 0 WHERE id = 1`)).rejects.toThrow(/permission denied/);
@@ -291,11 +291,61 @@ describe.skipIf(!DB)("admin API against PostgreSQL, as the admin database user",
       expect(audit.entries[0].action).toBe("segment.export");
     });
 
-    it("still can't edit a customer's profile", async () => {
-      await expect(query(`UPDATE customer SET email = 'x@example.com' WHERE id = 1`)).rejects.toThrow(/permission denied/);
+    it("edits a customer's profile and addresses, synced and audited", async () => {
+      const guest = (await superuser.query<{ ref: string }>(
+        `SELECT customer_ref::text AS ref FROM konnex.customer WHERE cognito_sub IS NULL AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`)).rows[0].ref;
+      // A clean start, so a second local run still sees every field change.
+      await superuser.query(`UPDATE konnex.customer SET first_name = 'Before', phone_e164 = NULL, date_of_birth = NULL WHERE customer_ref = $1`, [guest]);
+      const before = (await call("GET", `/admin/customers/${guest}`, admin)).body as CustomerDetail;
+      const email = `edited.${Date.now()}@example.com`;
+      const r = await call("POST", `/admin/customers/${guest}/profile`, admin, {
+        firstName: "Edited", lastName: before.lastName, email: email.toUpperCase(), phone: "+447700900123", dateOfBirth: "1980-05-17",
+      });
+      expect(r.status).toBe(200);
+      expect((r.body as { changed: string[] }).changed).toEqual(expect.arrayContaining(["firstName", "email", "phone", "dateOfBirth"]));
+      const after = (await call("GET", `/admin/customers/${guest}`, admin)).body as CustomerDetail;
+      expect(after).toMatchObject({ firstName: "Edited", email, phone: "+447700900123", dateOfBirth: "1980-05-17" });
+      expect(bus.log.some((e) => e.type === "customer.changed" && e.payload.reason === "admin_edit" && e.payload.customer_ref === guest)).toBe(true);
+      expect(after.audit[0]).toMatchObject({ action: "customer.edit" });
+      // Same values again: nothing changes.
+      const again = await call("POST", `/admin/customers/${guest}/profile`, admin, { firstName: "Edited", lastName: before.lastName, email, phone: "+447700900123", dateOfBirth: "1980-05-17" });
+      expect((again.body as { changed: string[] }).changed).toEqual([]);
+      // Bad input, and an email another customer already has.
+      expect((await call("POST", `/admin/customers/${guest}/profile`, admin, { firstName: "A", lastName: "B", email: "nope", phone: null, dateOfBirth: null })).status).toBe(400);
+      expect((await call("POST", `/admin/customers/${guest}/profile`, admin, { firstName: "A", lastName: "B", email: "a@example.com", phone: "07700900123", dateOfBirth: null })).status).toBe(400);
+      const other = (await superuser.query<{ email: string }>(`SELECT email::text AS email FROM konnex.customer WHERE customer_ref <> $1 AND deleted_at IS NULL LIMIT 1`, [guest])).rows[0].email;
+      expect((await call("POST", `/admin/customers/${guest}/profile`, admin, { firstName: "Edited", lastName: before.lastName, email: other, phone: null, dateOfBirth: null })).status).toBe(409);
+
+      // Addresses: add as default, edit, remove; a default always remains.
+      const add = await call("POST", `/admin/customers/${guest}/addresses`, admin, { line1: "1 New Street", town: "Kendal", postcode: "la96bt", isDefault: true });
+      expect(add.status).toBe(201);
+      let d = (await call("GET", `/admin/customers/${guest}`, admin)).body as CustomerDetail;
+      const added = d.addresses.find((a) => a.line1 === "1 New Street")!;
+      expect(added).toMatchObject({ postcode: "LA9 6BT", isDefault: true });
+      expect(d.addresses.filter((a) => a.isDefault)).toHaveLength(1);
+      expect((await call("POST", `/admin/customers/${guest}/addresses/${added.id}`, admin, { line1: "2 New Street", town: "Kendal", postcode: "LA9 6BT", isDefault: true })).status).toBe(200);
+      expect((await call("POST", `/admin/customers/${guest}/addresses`, admin, { line1: "x", town: "y", postcode: "12345" })).status).toBe(400);
+      expect((await call("POST", `/admin/customers/${guest}/addresses/${added.id}/remove`, admin)).status).toBe(200);
+      d = (await call("GET", `/admin/customers/${guest}`, admin)).body as CustomerDetail;
+      expect(d.addresses.some((a) => a.id === added.id)).toBe(false);
+      if (d.addresses.length) expect(d.addresses.filter((a) => a.isDefault)).toHaveLength(1);
+      expect((await call("POST", `/admin/customers/${guest}/addresses/${added.id}/remove`, admin)).status).toBe(404);
+    });
+
+    it("leaves the sign-in email of a customer with a login alone", async () => {
+      const [c] = (await superuser.query<{ ref: string; first_name: string; last_name: string }>(
+        `SELECT customer_ref::text AS ref, first_name, last_name FROM konnex.customer WHERE cognito_sub IS NOT NULL AND deleted_at IS NULL LIMIT 1`)).rows;
+      if (!c) return;
+      const r = await call("POST", `/admin/customers/${c.ref}/profile`, admin, { firstName: c.first_name, lastName: c.last_name, email: `x.${Date.now()}@example.com`, phone: null, dateOfBirth: null });
+      expect(r.status).toBe(409);
+    });
+
+    it("still can't delete customers or rewrite their history", async () => {
+      await expect(query(`DELETE FROM customer WHERE id = 1`)).rejects.toThrow(/permission denied/);
+      await expect(query(`UPDATE customer SET cognito_sub = NULL, deleted_at = now() WHERE id = 1`)).rejects.toThrow(/permission denied/);
       await expect(query(`DELETE FROM consent WHERE id = 1`)).rejects.toThrow(/permission denied/);
       await expect(query(`UPDATE discount_code SET percent_off = 50`)).rejects.toThrow(/permission denied/);
-      await expect(query(`INSERT INTO address (customer_id, line1, town, postcode) VALUES (1, 'x', 'y', 'LA1 1AA')`)).rejects.toThrow(/permission denied/);
+      await expect(query(`UPDATE address SET customer_id = 2 WHERE id = 1`)).rejects.toThrow(/permission denied/);
     });
   });
 

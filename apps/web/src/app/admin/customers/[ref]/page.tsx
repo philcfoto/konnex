@@ -6,7 +6,7 @@ import { AdminGateView } from "@/components/AdminGateView";
 import { adminApi, adminGate, codeState, day, isGate, label, UUID_RE, when, type CustomerDetail } from "@/lib/admin";
 import { ApiError } from "@/lib/api";
 import { money } from "@/lib/money";
-import { addNote, expireCode, issueCode, resync, setConsent } from "./actions";
+import { addNote, expireCode, issueCode, removeAddress, resync, saveAddress, saveProfile, setConsent } from "./actions";
 
 export const metadata: Metadata = { title: "Customer" };
 
@@ -46,6 +46,49 @@ async function Body({ params, searchParams }: PageProps<"/admin/customers/[ref]"
 
       <div className="admin-grid two">
         <section className="admin-card">
+          <h2>Details</h2>
+          <form action={saveProfile} className="admin-form wide">
+            <input type="hidden" name="ref" value={c.ref} />
+            <div className="admin-form-row">
+              <label>First name<input name="firstName" defaultValue={c.firstName} required maxLength={60} autoComplete="off" /></label>
+              <label>Last name<input name="lastName" defaultValue={c.lastName} required maxLength={60} autoComplete="off" /></label>
+            </div>
+            <label>Email
+              <input name="email" type="email" defaultValue={c.email} required maxLength={200} readOnly={c.hasLogin} autoComplete="off" />
+            </label>
+            {c.hasLogin && <p className="admin-sub">This customer signs in with this email. Cognito holds it, so it can&apos;t be changed here yet.</p>}
+            <div className="admin-form-row">
+              <label>Mobile<input name="phone" type="tel" defaultValue={c.phone ?? ""} placeholder="07700 900123" maxLength={20} autoComplete="off" /></label>
+              <label>Date of birth<input name="dateOfBirth" type="date" defaultValue={c.dateOfBirth ?? ""} /></label>
+            </div>
+            <p className="admin-sub">Changes go to Salesforce and Klaviyo. Konnex owns these fields, so an edit made in Salesforce is overwritten by the next sync. Removing the phone number turns SMS marketing off.</p>
+            <div><button className="btn" type="submit">Save details</button></div>
+          </form>
+        </section>
+
+        <section className="admin-card">
+          <h2>Addresses</h2>
+          {c.addresses.length === 0 && <p className="admin-sub">No saved addresses. Orders keep their own copy of the address they shipped to.</p>}
+          {c.addresses.map((a) => (
+            <details key={a.id} className="admin-address">
+              <summary>{a.lines}{a.isDefault && <span className="admin-status s-on">Default</span>}</summary>
+              <AddressForm refId={c.ref} a={a} />
+              <form action={removeAddress}>
+                <input type="hidden" name="ref" value={c.ref} />
+                <input type="hidden" name="id" value={a.id} />
+                <button type="submit" className="btn ghost small">Remove this address</button>
+              </form>
+            </details>
+          ))}
+          <details className="admin-address">
+            <summary>Add an address</summary>
+            <AddressForm refId={c.ref} a={null} />
+          </details>
+        </section>
+      </div>
+
+      <div className="admin-grid two">
+        <section className="admin-card">
           <h2>Value</h2>
           {m ? (
             <dl className="admin-dl">
@@ -57,9 +100,6 @@ async function Body({ params, searchParams }: PageProps<"/admin/customers/[ref]"
               <dt>Segments</dt><dd>{c.segments.join(", ") || "–"}</dd>
             </dl>
           ) : <p className="admin-sub">No metrics yet. They are worked out nightly.</p>}
-          <h2>Addresses</h2>
-          {c.addresses.length === 0 && <p className="admin-sub">No saved addresses.</p>}
-          {c.addresses.map((a, i) => <p key={i} className="admin-sub">{a.lines}{a.isDefault && " (default)"}</p>)}
         </section>
 
         <section className="admin-card">
@@ -220,6 +260,24 @@ async function Body({ params, searchParams }: PageProps<"/admin/customers/[ref]"
         </section>
       </div>
     </>
+  );
+}
+
+function AddressForm({ refId, a }: { refId: string; a: CustomerDetail["addresses"][number] | null }) {
+  return (
+    <form action={saveAddress} className="admin-form wide">
+      <input type="hidden" name="ref" value={refId} />
+      <input type="hidden" name="id" value={a?.id ?? ""} />
+      <label>Address line 1<input name="line1" defaultValue={a?.line1 ?? ""} required maxLength={100} autoComplete="off" /></label>
+      <label>Address line 2<input name="line2" defaultValue={a?.line2 ?? ""} maxLength={100} autoComplete="off" /></label>
+      <div className="admin-form-row">
+        <label>Town<input name="town" defaultValue={a?.town ?? ""} required maxLength={60} autoComplete="off" /></label>
+        <label>County<input name="county" defaultValue={a?.county ?? ""} maxLength={60} autoComplete="off" /></label>
+        <label>Postcode<input name="postcode" defaultValue={a?.postcode ?? ""} required maxLength={8} size={9} autoComplete="off" /></label>
+      </div>
+      <label className="check"><input type="checkbox" name="isDefault" defaultChecked={a?.isDefault ?? false} /> Default address</label>
+      <div><button className="btn ghost small" type="submit">{a ? "Save address" : "Add address"}</button></div>
+    </form>
   );
 }
 

@@ -39,9 +39,49 @@ describe('network: no NAT gateway (ADR 0005)', () => {
     for (const [, e] of resources(dev, 'AWS::EC2::VPCEndpoint')) expect(e.Properties.VpcEndpointType).toBe('Gateway');
   });
 
-  test('PostgreSQL accepts connections only from the data functions', () => {
+  test('PostgreSQL accepts connections only from the data functions and the bastion; the bastion only SSH from the endpoint', () => {
     const ingress = resources(dev, 'AWS::EC2::SecurityGroupIngress').map(([, r]) => r.Properties);
-    expect(ingress).toEqual([expect.objectContaining({ FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: expect.anything() })]);
+    expect(ingress).toHaveLength(3);
+    for (const rule of ingress) expect(rule.SourceSecurityGroupId).toBeDefined();
+    expect(ingress.filter((r) => r.FromPort === 5432 && r.ToPort === 5432)).toHaveLength(2);
+    expect(ingress.filter((r) => r.FromPort === 22 && r.ToPort === 22)).toHaveLength(1);
+  });
+});
+
+describe('database access from a laptop (ADR 0011)', () => {
+  test('a free Instance Connect Endpoint and a nano Arm bastion, no public IP, IMDSv2, encrypted disk', () => {
+    dev.resourceCountIs('AWS::EC2::InstanceConnectEndpoint', 1);
+    dev.hasResourceProperties('AWS::EC2::InstanceConnectEndpoint', { PreserveClientIp: false });
+    dev.resourceCountIs('AWS::EC2::Instance', 1);
+    dev.hasResourceProperties('AWS::EC2::Instance', {
+      InstanceType: 't4g.nano',
+      InstanceInitiatedShutdownBehavior: 'stop',
+      BlockDeviceMappings: [Match.objectLike({ Ebs: Match.objectLike({ Encrypted: true, VolumeType: 'gp3', VolumeSize: 8 }) })],
+      Tags: Match.arrayWith([{ Key: 'konnex:bastion', Value: 'dev' }]),
+    });
+    dev.hasResourceProperties('AWS::EC2::LaunchTemplate', {
+      LaunchTemplateData: Match.objectLike({ MetadataOptions: Match.objectLike({ HttpTokens: 'required' }) }),
+    });
+    for (const [, i] of resources(dev, 'AWS::EC2::Instance')) {
+      expect(JSON.stringify(i.Properties)).not.toContain('AssociatePublicIpAddress":true');
+    }
+  });
+
+  test('the bastion stops itself when idle', () => {
+    const [[, bastion]] = resources(dev, 'AWS::EC2::Instance');
+    const userData = JSON.stringify(bastion.Properties.UserData);
+    expect(userData).toContain('konnex-idle-stop.timer');
+    expect(userData).toContain('systemctl poweroff');
+  });
+
+  test('the reader policy tunnels to port 22 only and logs in as konnex_reader only', () => {
+    const [[, policy]] = resources(demo, 'AWS::IAM::ManagedPolicy');
+    expect(policy.Properties.ManagedPolicyName).toBe('konnex-demo-db-reader');
+    const doc = JSON.stringify(policy.Properties.PolicyDocument);
+    expect(doc).toContain('"ec2-instance-connect:remotePort":22');
+    expect(doc).toContain('/konnex_reader');
+    expect(doc).not.toContain('konnex_api');
+    expect(doc).toContain('"aws:ResourceTag/konnex:bastion":"demo"');
   });
 });
 

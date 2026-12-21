@@ -110,6 +110,31 @@
       "method": "GET",
       "path": "/admin/audit",
       "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/products",
+      "admin": true
+    },
+    {
+      "method": "GET",
+      "path": "/admin/products/{slug}",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/products/{slug}",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/variants/{sku}/price",
+      "admin": true
+    },
+    {
+      "method": "POST",
+      "path": "/admin/variants/{sku}/stock",
+      "admin": true
     }
   ]
 }

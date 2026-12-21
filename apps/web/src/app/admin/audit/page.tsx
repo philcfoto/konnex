@@ -6,7 +6,8 @@ import { adminApi, adminGate, isGate, when, type AuditRow } from "@/lib/admin";
 
 export const metadata: Metadata = { title: "Audit log" };
 
-const href = (a: AuditRow) => (a.entity === "order" ? `/admin/orders/${a.entityId}` : null);
+const href = (a: AuditRow) =>
+  a.entity === "order" ? `/admin/orders/${a.entityId}` : a.entity === "product" ? `/admin/products/${a.entityId}` : null;
 
 async function Body() {
   const gate = await adminGate();

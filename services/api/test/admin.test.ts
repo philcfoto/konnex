@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Dashboard, OrderDetail } from "../src/domain/admin";
+import type { ProductDetail } from "../src/domain/admin-catalogue";
 import { migrate } from "../src/migrate/runner";
 import { closePool, query } from "../src/platform/db";
 import { LocalEventBus, setEventBus } from "../src/platform/events";
@@ -128,6 +129,78 @@ describe.skipIf(!DB)("admin API against PostgreSQL, as the admin database user",
     await expect(query(`DELETE FROM admin_audit`)).rejects.toThrow(/permission denied/);
     await expect(query(`UPDATE admin_audit SET action = 'x'`)).rejects.toThrow(/permission denied/);
     await expect(query(`UPDATE orders SET total_pence = 0 WHERE id = 1`)).rejects.toThrow(/permission denied/);
+  });
+
+  describe("catalogue and stock (step 2)", () => {
+    let slug: string;
+    let sku: string;
+    beforeAll(async () => {
+      const r = (
+        await superuser.query<{ slug: string; sku: string }>(
+          `SELECT p.slug, v.sku FROM konnex.product p JOIN konnex.variant v ON v.product_id = p.id
+            WHERE p.status = 'live' AND v.status = 'live' ORDER BY p.id DESC, v.id LIMIT 1`,
+        )
+      ).rows[0];
+      slug = r.slug;
+      sku = r.sku;
+    });
+
+    it("lists, searches and filters products", async () => {
+      const all = (await call("GET", "/admin/products", admin)).body as { products: { slug: string; name: string; variants: number }[]; total: number; categories: unknown[] };
+      expect(all.total).toBeGreaterThanOrEqual(100);
+      expect(all.categories.length).toBeGreaterThan(0);
+      const bySku = (await call("GET", `/admin/products?q=${sku}`, admin)).body as typeof all;
+      expect(bySku.products.map((p) => p.slug)).toEqual([slug]);
+      expect((await call("GET", "/admin/products?status=deleted", admin)).status).toBe(400);
+      expect((await call("GET", "/admin/products", shopper)).status).toBe(403);
+    });
+
+    it("edits a product's copy and status, with an audit row and an outbox event", async () => {
+      const before = (await call("GET", `/admin/products/${slug}`, admin)).body as ProductDetail;
+      const tagline = `Admin test ${Date.now()}`;
+      const r = await call("POST", `/admin/products/${slug}`, admin, { tagline, status: "draft" });
+      expect(r.status).toBe(200);
+      const after = r.body as ProductDetail;
+      expect(after).toMatchObject({ tagline, status: "draft", name: before.name });
+      expect(after.audit[0]).toMatchObject({ action: "product.update", before: { status: before.status }, after: { status: "draft", tagline } });
+      expect(bus.log.some((e) => e.type === "product.changed" && e.aggregate === `product#${slug}`)).toBe(true);
+      // Back to live, and the storefront's catalogue shows it again.
+      await call("POST", `/admin/products/${slug}`, admin, { status: "live" });
+      expect((await call("POST", `/admin/products/${slug}`, admin, { name: "x" })).status).toBe(400);
+      expect((await call("POST", `/admin/products/${slug}`, admin, { slug: "other" })).status).toBe(200); // unknown keys are dropped
+    });
+
+    it("changes a price and keeps the old one as history", async () => {
+      const before = (await call("GET", `/admin/products/${slug}`, admin)).body as ProductDetail;
+      const old = before.variants.find((v) => v.sku === sku)!.price!;
+      const next = old + 100;
+      expect((await call("POST", `/admin/variants/${sku}/price`, admin, { amount: next, was: next - 1 })).status).toBe(400);
+      const r = (await call("POST", `/admin/variants/${sku}/price`, admin, { amount: next, was: old + 500 })).body as ProductDetail;
+      expect(r.variants.find((v) => v.sku === sku)).toMatchObject({ price: next, was: old + 500 });
+      expect(r.priceHistory[0]).toMatchObject({ sku, amount: old });
+      const open = await superuser.query(`SELECT count(*)::int AS n FROM konnex.price pr JOIN konnex.variant v ON v.id = pr.variant_id WHERE v.sku = $1 AND pr.valid_to IS NULL`, [sku]);
+      expect(open.rows[0].n).toBe(1);
+    });
+
+    it("books stock in and out, and never below what checkout has reserved", async () => {
+      const before = ((await call("GET", `/admin/products/${slug}`, admin)).body as ProductDetail).variants.find((v) => v.sku === sku)!;
+      const r = (await call("POST", `/admin/variants/${sku}/stock`, admin, { warehouse: "DC1", quantity: 12, reason: "receipt", reference: "PO-1001" })).body as ProductDetail;
+      expect(r.variants.find((v) => v.sku === sku)!.onHand).toBe(before.onHand + 12);
+      expect(r.movements[0]).toMatchObject({ sku, quantity: 12, reason: "receipt", reference: "PO-1001", warehouse: "DC1" });
+      expect(bus.log.some((e) => e.type === "stock.adjusted" && e.aggregate === `product#${slug}`)).toBe(true);
+      const tooMany = await call("POST", `/admin/variants/${sku}/stock`, admin, { warehouse: "DC1", quantity: -(before.onHand + 13 - before.reserved) - 1, reason: "adjustment" });
+      expect(tooMany.status).toBe(409);
+      expect((await call("POST", `/admin/variants/${sku}/stock`, admin, { warehouse: "DC1", quantity: 0, reason: "adjustment" })).status).toBe(400);
+      expect((await call("POST", `/admin/variants/${sku}/stock`, admin, { warehouse: "DC1", quantity: 1, reason: "sale" })).status).toBe(400);
+      expect((await call("POST", `/admin/variants/${sku}/stock`, admin, { warehouse: "NOPE", quantity: 1, reason: "adjustment" })).status).toBe(404);
+    });
+
+    it("still can't touch what the console doesn't edit", async () => {
+      await expect(query(`UPDATE product SET slug = 'x' WHERE id = 1`)).rejects.toThrow(/permission denied/);
+      await expect(query(`UPDATE stock_level SET reserved = 0`)).rejects.toThrow(/permission denied/);
+      await expect(query(`DELETE FROM price`)).rejects.toThrow(/permission denied/);
+      await expect(query(`UPDATE price SET amount_pence = 1`)).rejects.toThrow(/permission denied/);
+    });
   });
 
   it("404s an unknown order", async () => {

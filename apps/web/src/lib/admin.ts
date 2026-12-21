@@ -81,3 +81,28 @@ const dt = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", ye
 const d = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" });
 export const when = (iso: string) => dt.format(new Date(iso));
 export const day = (iso: string) => d.format(new Date(iso));
+
+// Step 2: catalogue and stock.
+export const PRODUCT_STATUSES = ["draft", "live", "archived"] as const;
+export type ProductRow = {
+  slug: string; name: string; brand: string; category: string | null; status: string; isNew: boolean;
+  variants: number; priceFrom: number | null; priceTo: number | null; available: number; updatedAt: string;
+};
+export type ProductList = { products: ProductRow[]; total: number; page: number; pageSize: number; categories: { slug: string; name: string }[] };
+export type ProductDetail = {
+  slug: string; name: string; brand: string; categories: string[]; gender: string | null; tagline: string | null; description: string | null;
+  status: string; isNew: boolean; rating: number | null; reviewCount: number; updatedAt: string;
+  variants: { sku: string; colour: string; size: string; status: string; price: number | null; was: number | null; vatRateBp: number | null; onHand: number; reserved: number; available: number; sold90d: number }[];
+  warehouses: { code: string; name: string }[];
+  movements: { at: string; sku: string; warehouse: string; quantity: number; reason: string; reference: string | null }[];
+  priceHistory: { sku: string; amount: number; was: number | null; from: string; to: string | null }[];
+  audit: AuditRow[];
+};
+
+/** "12.50" or "£12.50" to 1250 pence; null when blank or not a price. */
+export function toPence(v: FormDataEntryValue | null): number | null {
+  const s = String(v ?? "").trim().replace(/^£/, "").replace(/,/g, "");
+  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
+  return Math.round(Number(s) * 100);
+}
+export const pounds = (pence: number | null) => (pence == null ? "" : (pence / 100).toFixed(2));

@@ -1,6 +1,6 @@
 # Admin console
 
-The back office lives at `/admin` on the storefront (ADR 0011). Step 1 has
+The back office lives at `/admin` on the storefront (ADR 0011). It has
 these screens:
 
 | Screen | What it does |
@@ -8,10 +8,23 @@ these screens:
 | Dashboard (`/admin`) | Revenue, orders, average order and new customers for 7, 30 or 90 days, compared with the period before. Revenue per day, top products, channels, orders by status, low stock, and alerts for orders waiting to dispatch, open integration issues and unrelayed outbox events. |
 | Orders (`/admin/orders`) | Search by order number, email or name, and filter by status. 50 orders a page. |
 | Order (`/admin/orders/KX-…`) | Lines and totals, customer, address, payment, shipments, returns, the order's outbox events and its admin changes. A paid order can be **marked as dispatched** with a carrier and tracking number. |
+| Products (`/admin/products`) | Search by name, brand or SKU, and filter by category and status. Shows variants, price range and available stock. |
+| Product (`/admin/products/…`) | Edit the name, tagline and description, set the status (draft, live or archived) and the "New" badge. Per variant: set the price and an optional was price, and book stock in or out (a receipt or an adjustment, with a PO or note). Shows recent stock movements, price history and admin changes. |
 | Audit log (`/admin/audit`) | Every change made in the console: who, when, before and after. |
 
-Marking an order dispatched writes the shipment, changes the status, adds an
-`order.dispatched` outbox event and an audit row, all in one transaction.
+Every change is one transaction with an audit row and an outbox event:
+
+| Action | Writes | Event |
+| --- | --- | --- |
+| Mark an order dispatched | `shipment`, `orders.status` | `order.dispatched` |
+| Edit a product | `product` copy, status, "New" badge | `product.changed` |
+| Change a price | closes the open `price` row, adds the next one (history kept) | `product.changed` |
+| Book stock in or out | `stock_movement`, `stock_level.on_hand` (never below reserved) | `stock.adjusted` |
+
+After a catalogue or stock change, the console expires the storefront's
+cached catalogue at once, and the notify function also calls the
+storefront's revalidation hook. So the shop shows the change on the next
+page load.
 
 ## Try it locally
 
@@ -60,8 +73,7 @@ user to group**.
 
 ## Coming next
 
-1. Catalogue and stock editing, with storefront revalidation.
-2. Customers and marketing: consent corrections, notes, discount codes and
+1. Customers and marketing: consent corrections, notes, discount codes and
    Salesforce/Klaviyo re-sync. Rich CRM work stays in Salesforce.
-3. Integrations: the `integration_issue` queue, retries and an on-demand
+2. Integrations: the `integration_issue` queue, retries and an on-demand
    reconcile.

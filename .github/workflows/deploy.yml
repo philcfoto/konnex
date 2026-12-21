@@ -22,6 +22,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       max-parallel: 1
+      # A broken dev stack (nightly destroy) must not block the demo deploy.
+      fail-fast: false
       matrix:
         stage: [dev, demo]
     steps:

@@ -7,11 +7,12 @@ import { CategoryNav, CategoryNavView, HeaderBar, TabBar, TabBarView } from "@/c
 import { Providers } from "@/components/Providers";
 import { WelcomePopup } from "@/components/WelcomePopup";
 import { getCatalogue } from "@/lib/catalogue";
+import { TAGS } from "@/lib/tags";
 
 // The storefront's header, footer, tag manager, consent banner and sign-up
 // pop-up. Used by the (shop) layout and the 404 page; the admin console has
 // its own chrome and loads none of this.
-const GTM_ID = process.env.NEXT_PUBLIC_GTM_ID;
+const GTM_ID = TAGS.gtm_id;
 
 async function Categories() {
   const { categories } = await getCatalogue();
@@ -25,6 +26,11 @@ async function Categories() {
 export function ShopChrome({ children }: { children: React.ReactNode }) {
   return (
     <>
+      {GTM_ID && (
+        <noscript>
+          <iframe src={`https://www.googletagmanager.com/ns.html?id=${GTM_ID}`} height="0" width="0" style={{ display: "none", visibility: "hidden" }} title="Google Tag Manager" />
+        </noscript>
+      )}
       {GTM_ID && (
         <Script id="gtm" strategy="afterInteractive">
           {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${GTM_ID}');`}

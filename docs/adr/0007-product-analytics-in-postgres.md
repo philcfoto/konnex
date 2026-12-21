@@ -6,7 +6,7 @@ behavioural events joined to orders and stock. A warehouse (Redshift,
 Snowflake) would cost more than the rest of the demo combined.
 
 **Decision.** The storefront pushes GA4 ecommerce events to a `dataLayer`
-after consent; Google Tag Manager forwards them to GA4, Meta, TikTok and Klaviyo (ADR 0011).
+after consent; Google Tag Manager forwards them to GA4, Meta, TikTok and Klaviyo (ADR 0012).
 The same events are sent server-side into `product_event`, a table
 partitioned by year. Reporting views live in an `analytics` schema that the
 read-only `konnex_reporting` role can query: `product_sales`,

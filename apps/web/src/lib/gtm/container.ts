@@ -5,7 +5,7 @@
 // committed file drifts from this builder. Import it in GTM with
 // Admin > Import container (see docs/tag-management.md).
 //
-// Design (ADR 0011):
+// Design (ADR 0012):
 // - Tag IDs come from the dataLayer (`kx`, pushed in <head> from NEXT_PUBLIC_
 //   variables), not GTM constants, so one container serves every stage.
 //   A vendor with no ID is blocked by a blocking trigger.

@@ -15,6 +15,6 @@ makes. Format: context, decision, consequences.
 | [0008](0008-storefront-rendering-and-data-access.md) | Next.js storefront with Cache Components; one data-access boundary |
 | [0009](0009-api-two-zones-and-event-table.md) | The API in two zones (VPC data, edge integrations), IAM database auth, event table |
 | [0010](0010-crm-and-marketing-sync.md) | CRM and marketing sync: one customer id, thin events, Salesforce CDC back through EventBridge |
-| [0011](0011-tag-management-with-gtm.md) | Browser tags through one GTM container generated from code, IDs per stage, two consent purposes |
 | [0011](0011-admin-console.md) | Admin console at /admin, with its own VPC function and least-privilege database user |
 | [0011](0011-database-access-for-people.md) | People reach PostgreSQL through an Instance Connect Endpoint and a stop-when-idle bastion, as a read-only IAM login |
+| [0012](0012-tag-management-with-gtm.md) | Browser tags through one GTM container generated from code, IDs per stage, two consent purposes |

@@ -2,7 +2,7 @@
 
 The storefront already pushes every GA4 ecommerce event to the `dataLayer`
 under Consent Mode v2. This guide switches the tags on for a stage (dev or
-demo). Design and trade-offs: [ADR 0011](adr/0011-tag-management-with-gtm.md).
+demo). Design and trade-offs: [ADR 0012](adr/0012-tag-management-with-gtm.md).
 
 What fires, once the shopper accepts the matching consent:
 

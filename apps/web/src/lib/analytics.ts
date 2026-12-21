@@ -2,7 +2,7 @@
 // Consent defaults to denied in an inline script in <head> (see layout.tsx
 // and consentBootstrap below) before any tag loads. Google Tag Manager, when
 // NEXT_PUBLIC_GTM_ID is set, fans the dataLayer out to GA4 (analytics
-// consent) and Meta, TikTok and Klaviyo (marketing consent); see ADR 0011
+// consent) and Meta, TikTok and Klaviyo (marketing consent); see ADR 0012
 // and gtm/konnex-container.json. The same events go to /api/events
 // (first-party, into product_event) only after analytics consent.
 import type { BasketLine, Product, Variant } from "./types";

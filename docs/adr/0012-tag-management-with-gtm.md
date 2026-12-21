@@ -1,4 +1,4 @@
-# 0011: Browser tags through one GTM container, kept in the repo
+# 0012: Browser tags through one GTM container, kept in the repo
 
 **Context.** Konnex needs GA4, the Meta Pixel, the TikTok Pixel and Klaviyo
 onsite tracking in the browser, under UK PECR and UK GDPR consent rules.

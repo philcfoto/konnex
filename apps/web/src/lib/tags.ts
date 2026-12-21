@@ -1,4 +1,4 @@
-// Tag IDs for the browser tags that Google Tag Manager runs (ADR 0011).
+// Tag IDs for the browser tags that Google Tag Manager runs (ADR 0012).
 // They come from NEXT_PUBLIC_ environment variables, so each stage (local,
 // dev, demo) points the same GTM container at its own GA4 property, pixels
 // and Klaviyo account. The layout pushes them into the dataLayer as `kx`

@@ -109,3 +109,24 @@ export async function runBackfill(data: DataPort, system: ExternalSystem, limit?
   console.log(JSON.stringify({ level: "INFO", msg: "backfill finished", system, sent, failed }));
   return { system, sent, failed };
 }
+
+/** A reconcile or backfill, nightly or asked for in the admin console. */
+export type RunRequest =
+  | { kind?: "reconcile"; trigger?: "schedule" | "admin"; requestedBy?: string | null }
+  | { kind: "backfill"; system: ExternalSystem; limit?: number; trigger?: "schedule" | "admin"; requestedBy?: string | null };
+
+/** Runs the job and records its outcome in integration_run, even when it fails. */
+export async function runJob(data: DataPort, req: RunRequest) {
+  const startedAt = new Date().toISOString();
+  const base = { trigger: req.trigger ?? "schedule", requestedBy: req.requestedBy ?? null, startedAt } as const;
+  const kind = req.kind === "backfill" ? "backfill" : "reconcile";
+  const system = req.kind === "backfill" ? req.system : null;
+  try {
+    const result = req.kind === "backfill" ? await runBackfill(data, req.system, req.limit) : await runReconcile(data);
+    await data.recordIntegrationRun({ ...base, kind, system, ok: true, result });
+    return result;
+  } catch (e) {
+    await data.recordIntegrationRun({ ...base, kind, system, ok: false, result: { error: String(e).slice(0, 500) } }).catch(() => undefined);
+    throw e;
+  }
+}

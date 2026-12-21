@@ -284,6 +284,19 @@ describe.skipIf(!DB)("phase 4: CRM and marketing sync", () => {
     expect(top[0].n).toBeGreaterThanOrEqual(5);
   });
 
+  it("runs a reconcile asked for in the admin console and records the run", async () => {
+    delete process.env.RECONCILE_FUNCTION;
+    const e: EventRecord = {
+      id: "run-1", direction: "out", type: "integration.run_requested", aggregate: "integration#reconcile",
+      payload: { kind: "reconcile", requestedBy: "ops@example.com" }, createdAt: new Date().toISOString(),
+    };
+    expect(await handleOutbound(e, dataCommands)).toEqual(["reconcile:ran"]);
+    const [run] = await query<{ kind: string; trigger: string; requested_by: string; ok: boolean; result: Record<string, unknown> }>(
+      `SELECT kind, trigger, requested_by, ok, result FROM integration_run ORDER BY id DESC LIMIT 1`);
+    expect(run).toMatchObject({ kind: "reconcile", trigger: "admin", requested_by: "ops@example.com", ok: true });
+    expect(run.result.salesforce).toMatchObject({ checked: expect.any(Number) });
+  });
+
   it("carries a GDPR erasure through to both vendors", async () => {
     const ref = await refFor(gateEmail);
     await query(`UPDATE customer SET deleted_at = now() WHERE customer_ref::text = $1`, [ref]);

@@ -146,3 +146,26 @@ export const pct = (n: number, of: number) => (of > 0 ? `${Math.round((n / of) *
 /** Live, used or expired, for a discount code. */
 export const codeState = (c: { expiresAt: string; redeemedAt: string | null }) =>
   c.redeemedAt ? "used" : new Date(c.expiresAt) <= new Date() ? "expired" : "live";
+
+// Step 4: integrations (services/api/src/domain/admin-integrations.ts).
+export type IssueRow = {
+  id: number; system: string; entity: string; entityId: string; problem: string; detail: Record<string, unknown>;
+  foundAt: string; resolvedAt: string | null; customer: { ref: string; name: string } | null;
+};
+export type Integrations = {
+  systems: { system: string; linked: number; open: number }[];
+  customers: number;
+  byProblem: { system: string; problem: string; open: number }[];
+  issues: IssueRow[];
+  total: number;
+  outbox: { pending: number; oldestMinutes: number | null; byType: { type: string; pending: number }[]; recent: { type: string; aggregate: string; at: string; relayedAt: string | null }[] };
+  runs: { kind: string; system: string | null; trigger: string; requestedBy: string | null; startedAt: string; finishedAt: string; ok: boolean; result: unknown }[];
+};
+export const PROBLEMS: Record<string, string> = {
+  missing_remote: "Missing in the other system",
+  missing_local: "Not a Konnex customer",
+  field_mismatch: "Details differ",
+  sync_failed: "Sync failed",
+};
+export const SYSTEM_NAMES: Record<string, string> = { salesforce: "Salesforce", klaviyo: "Klaviyo", crm: "CRM (order sync)" };
+export const systemName = (s: string) => SYSTEM_NAMES[s] ?? label(s);

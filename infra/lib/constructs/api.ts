@@ -137,11 +137,15 @@ export class Api extends Construct {
     });
     const adminApi = new KonnexFunction(this, 'AdminApi', {
       handler: 'admin-api',
-      description: 'Konnex admin API: back-office dashboard and orders (in the VPC, database user konnex_admin)',
+      description: 'Konnex admin API: back-office console (in the VPC, database user konnex_admin)',
       vpc: inVpc,
       environment: { ...dbEnv, DB_USER: konnex.adminDbUser },
     });
     this.functions = { dataApi, dataWorker, edgeApi, notify, crmInbound, reconcile, adminApi };
+    // Admin console step 4: a reconcile asked for in the console reaches
+    // Reconcile through an outbox event that Notify hands on.
+    notify.addEnvironment('RECONCILE_FUNCTION', reconcile.functionName);
+    reconcile.grantInvoke(notify);
 
     // Least privilege, function by function.
     for (const fn of [dataApi, dataWorker]) {

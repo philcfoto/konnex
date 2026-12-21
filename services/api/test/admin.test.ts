@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Dashboard, OrderDetail } from "../src/domain/admin";
 import type { ProductDetail } from "../src/domain/admin-catalogue";
 import type { CustomerDetail, Marketing } from "../src/domain/admin-customers";
+import type { Integrations } from "../src/domain/admin-integrations";
 import { migrate } from "../src/migrate/runner";
 import { closePool, query } from "../src/platform/db";
 import { LocalEventBus, setEventBus } from "../src/platform/events";
@@ -295,6 +296,83 @@ describe.skipIf(!DB)("admin API against PostgreSQL, as the admin database user",
       await expect(query(`DELETE FROM consent WHERE id = 1`)).rejects.toThrow(/permission denied/);
       await expect(query(`UPDATE discount_code SET percent_off = 50`)).rejects.toThrow(/permission denied/);
       await expect(query(`INSERT INTO address (customer_id, line1, town, postcode) VALUES (1, 'x', 'y', 'LA1 1AA')`)).rejects.toThrow(/permission denied/);
+    });
+  });
+
+  describe("integrations (step 4)", () => {
+    let custIssue: number, orderIssue: number, remoteOnly: number, ref: string;
+
+    beforeAll(async () => {
+      const c = await superuser.query<{ ref: string }>(`SELECT customer_ref::text AS ref FROM konnex.customer WHERE deleted_at IS NULL ORDER BY id LIMIT 1 OFFSET 7`);
+      ref = c.rows[0].ref;
+      const o = await superuser.query<{ n: string }>(`SELECT order_number AS n FROM konnex.orders ORDER BY id LIMIT 1`);
+      const add = async (system: string, entity: string, id: string, problem: string) =>
+        Number((await superuser.query<{ id: string }>(
+          `INSERT INTO konnex.integration_issue (system, entity, entity_id, problem, detail) VALUES ($1, $2, $3, $4, '{"error":"test"}') RETURNING id`,
+          [system, entity, id, problem])).rows[0].id);
+      custIssue = await add("salesforce", "customer", ref, "sync_failed");
+      orderIssue = await add("crm", "order", o.rows[0].n, "sync_failed");
+      remoteOnly = await add("klaviyo", "customer", "not-a-konnex-ref", "missing_local");
+      // The run limit counts the last 10 minutes; start each test run clean.
+      await superuser.query(`DELETE FROM konnex.admin_audit WHERE action = 'integration.run'`);
+    });
+
+    it("lists open issues with their customer, link counts and the outbox", async () => {
+      const r = (await call("GET", "/admin/integrations", admin)).body as Integrations;
+      const ids = r.issues.map((i) => i.id);
+      expect(ids).toEqual(expect.arrayContaining([custIssue, orderIssue, remoteOnly]));
+      expect(r.issues.find((i) => i.id === custIssue)!.customer?.ref).toBe(ref);
+      expect(r.issues.find((i) => i.id === orderIssue)!.customer).not.toBeNull();
+      expect(r.issues.find((i) => i.id === remoteOnly)!.customer).toBeNull();
+      expect(r.systems.map((s) => s.system)).toEqual(expect.arrayContaining(["salesforce", "klaviyo"]));
+      expect(r.customers).toBeGreaterThan(0);
+      expect(r.outbox.pending).toBeGreaterThanOrEqual(0);
+      const sf = (await call("GET", "/admin/integrations?system=salesforce&problem=sync_failed", admin)).body as Integrations;
+      expect(sf.issues.every((i) => i.system === "salesforce" && i.problem === "sync_failed")).toBe(true);
+      expect((await call("GET", "/admin/integrations?system=DROP", admin)).status).toBe(400);
+    });
+
+    it("retries a customer or order issue through the normal sync, and leaves it open until that works", async () => {
+      expect((await call("POST", `/admin/integrations/issues/${custIssue}/retry`, admin)).status).toBe(200);
+      expect(bus.log.some((e) => e.type === "customer.changed" && e.payload.reason === "admin_retry" && e.payload.issue_id === custIssue)).toBe(true);
+      expect((await call("POST", `/admin/integrations/issues/${orderIssue}/retry`, admin)).status).toBe(200);
+      const [i] = await query<{ resolved_at: Date | null }>(`SELECT resolved_at FROM integration_issue WHERE id = $1`, [custIssue]);
+      expect(i.resolved_at).toBeNull();
+      expect((await call("POST", `/admin/integrations/issues/${remoteOnly}/retry`, admin)).status).toBe(409);
+      expect((await call("POST", "/admin/integrations/issues/999999999/retry", admin)).status).toBe(404);
+    });
+
+    it("dismisses an issue with a note, once", async () => {
+      expect((await call("POST", `/admin/integrations/issues/${remoteOnly}/dismiss`, admin, { note: "" })).status).toBe(400);
+      expect((await call("POST", `/admin/integrations/issues/${remoteOnly}/dismiss`, admin, { note: "Deleted the stray profile in Klaviyo" })).status).toBe(200);
+      expect((await call("POST", `/admin/integrations/issues/${remoteOnly}/dismiss`, admin, { note: "again" })).status).toBe(409);
+      const done = (await call("GET", "/admin/integrations?status=resolved", admin)).body as Integrations;
+      expect(done.issues[0].id).toBe(remoteOnly);
+      const audit = (await call("GET", "/admin/audit", admin)).body as { entries: { action: string; after: { note?: string } }[] };
+      expect(audit.entries[0]).toMatchObject({ action: "integration.dismiss", after: { note: "Deleted the stray profile in Klaviyo" } });
+    });
+
+    it("asks for a reconcile or backfill through the outbox, at most three in ten minutes", async () => {
+      expect((await call("POST", "/admin/integrations/runs", admin, { kind: "reconcile" })).status).toBe(202);
+      const ev = bus.log.find((e) => e.type === "integration.run_requested");
+      expect(ev?.payload).toMatchObject({ kind: "reconcile", requestedBy: "ops@example.com" });
+      expect((await call("POST", "/admin/integrations/runs", admin, { kind: "backfill" })).status).toBe(400);
+      expect((await call("POST", "/admin/integrations/runs", admin, { kind: "backfill", system: "klaviyo", limit: 50 })).status).toBe(202);
+      expect((await call("POST", "/admin/integrations/runs", admin, { kind: "reconcile" })).status).toBe(202);
+      expect((await call("POST", "/admin/integrations/runs", admin, { kind: "reconcile" })).status).toBe(429);
+    });
+
+    it("relays stuck outbox rows on demand", async () => {
+      await superuser.query(`INSERT INTO konnex.event_outbox (aggregate_type, aggregate_id, event_type, payload) VALUES ('test', 'stuck', 'test.stuck', '{}')`);
+      const r = (await call("POST", "/admin/integrations/outbox/relay", admin)).body as { relayed: number };
+      expect(r.relayed).toBeGreaterThanOrEqual(1);
+      expect(bus.log.some((e) => e.type === "test.stuck")).toBe(true);
+    });
+
+    it("can only close issues, not edit or delete them", async () => {
+      await expect(query(`UPDATE integration_issue SET problem = 'sync_failed' WHERE id = $1`, [custIssue])).rejects.toThrow(/permission denied/);
+      await expect(query(`DELETE FROM integration_issue WHERE id = $1`, [custIssue])).rejects.toThrow(/permission denied/);
+      await expect(query(`INSERT INTO integration_run (kind, trigger, started_at, ok) VALUES ('reconcile', 'admin', now(), true)`)).rejects.toThrow(/permission denied/);
     });
   });
 

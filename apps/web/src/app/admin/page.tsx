@@ -100,13 +100,13 @@ async function Body({ searchParams }: PageProps<"/admin">) {
             </Link>
           )}
           {d.integration.openIssues > 0 && (
-            <div className="admin-alert warn"><strong>{d.integration.openIssues}</strong> open integration issue{d.integration.openIssues === 1 ? "" : "s"} (Salesforce, Klaviyo)</div>
+            <Link href="/admin/integrations" className="admin-alert warn"><strong>{d.integration.openIssues}</strong> open integration issue{d.integration.openIssues === 1 ? "" : "s"} (Salesforce, Klaviyo)</Link>
           )}
           {d.integration.outboxPending > 0 && (
-            <div className="admin-alert warn">
+            <Link href="/admin/integrations#outbox" className="admin-alert warn">
               <strong>{d.integration.outboxPending}</strong> outbox event{d.integration.outboxPending === 1 ? "" : "s"} not yet relayed
               {d.integration.outboxOldestMinutes != null && `, oldest ${d.integration.outboxOldestMinutes} min`}
-            </div>
+            </Link>
           )}
         </section>
       )}

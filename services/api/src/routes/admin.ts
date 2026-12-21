@@ -2,6 +2,7 @@ import { z } from "zod";
 import { actorOf, CARRIERS, dispatchOrder, getDashboard, getOrderDetail, listAudit, listOrders, ORDER_STATUSES } from "../domain/admin";
 import { adjustStock, getProductDetail, listProducts, PRODUCT_STATUSES, setPrice, STOCK_REASONS, updateProduct } from "../domain/admin-catalogue";
 import { addNote, exportSegment, expireCode, getCustomerDetail, getMarketing, issueCode, listCustomers, resync, setConsent } from "../domain/admin-customers";
+import { dismissIssue, getIntegrations, relayNow, requestRun, retryIssue } from "../domain/admin-integrations";
 import { badRequest, notFound } from "../platform/errors";
 import { json, parseBody, type Route } from "../platform/http";
 
@@ -34,6 +35,13 @@ const StockAdjustment = z.object({
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SEGMENT = /^[a-z_]{2,40}$/;
+const ISSUE_ID = /^\d{1,12}$/;
+const SYSTEM = /^[a-z_]{2,20}$/;
+const Dismiss = z.object({ note: z.string().trim().min(3).max(500) });
+const RunRequest = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("reconcile") }),
+  z.object({ kind: z.literal("backfill"), system: z.enum(["salesforce", "klaviyo"]), limit: z.number().int().min(1).max(2000).default(200) }),
+]);
 const CODE = /^[A-Z0-9-]{4,20}$/;
 
 const Consent = z.object({ channel: z.enum(["email", "sms"]), granted: z.boolean() });
@@ -265,5 +273,53 @@ export const adminRoutes: Route[] = [
       if (!SEGMENT.test(req.params.segment)) throw notFound("Segment not found");
       return json(await exportSegment(actorOf(req.claims!), req.params.segment));
     },
+  },
+  // Step 4: integrations.
+  {
+    method: "GET",
+    path: "/admin/integrations",
+    admin: true,
+    handler: async (req) => {
+      const status = req.query.get("status") === "resolved" ? "resolved" : "open";
+      const system = req.query.get("system") || undefined;
+      if (system && !SYSTEM.test(system)) throw badRequest("Unknown system");
+      return json(await getIntegrations({ status, system, problem: req.query.get("problem") || undefined }));
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/integrations/issues/{id}/retry",
+    admin: true,
+    handler: async (req) => {
+      if (!ISSUE_ID.test(req.params.id)) throw notFound("Issue not found");
+      await retryIssue(actorOf(req.claims!), Number(req.params.id));
+      return json({ ok: true });
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/integrations/issues/{id}/dismiss",
+    admin: true,
+    handler: async (req) => {
+      if (!ISSUE_ID.test(req.params.id)) throw notFound("Issue not found");
+      const { note } = parseBody(req, Dismiss, "Write a short note (3 to 500 characters) on how it was handled");
+      await dismissIssue(actorOf(req.claims!), Number(req.params.id), note);
+      return json({ ok: true });
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/integrations/runs",
+    admin: true,
+    handler: async (req) => {
+      await requestRun(actorOf(req.claims!), parseBody(req, RunRequest, "Choose a reconcile, or a backfill for Salesforce or Klaviyo"));
+      return json({ ok: true }, 202);
+    },
+  },
+  {
+    method: "POST",
+    path: "/admin/integrations/outbox/relay",
+    admin: true,
+    handler: async (req) => json(await relayNow(actorOf(req.claims!))),
   },
 ];

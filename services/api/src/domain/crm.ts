@@ -292,3 +292,16 @@ export async function queueWelcomeReminders(opts: { limit?: number; quietHours?:
     return due.rows.length;
   });
 }
+
+export type IntegrationRunInput = {
+  kind: "reconcile" | "backfill"; system: ExternalSystem | null; trigger: "schedule" | "admin"; requestedBy: string | null;
+  startedAt: string; ok: boolean; result: unknown;
+};
+
+/** The outcome of a reconcile or backfill run, for the admin console. */
+export async function recordIntegrationRun(r: IntegrationRunInput): Promise<void> {
+  await query(
+    `INSERT INTO integration_run (kind, system, trigger, requested_by, started_at, ok, result) VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)`,
+    [r.kind, r.system, r.trigger, r.requestedBy, r.startedAt, r.ok, JSON.stringify(r.result ?? {})],
+  );
+}

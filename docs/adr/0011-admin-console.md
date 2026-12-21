@@ -45,4 +45,6 @@ Salesforce and Klaviyo would drift.
 - Built in steps: (1) dashboard, orders, dispatch, audit log; (2) catalogue
   and stock editing with storefront revalidation (`0014_admin_catalogue.sql`); (3) customers and
   marketing, "ops edits only": consent, notes, codes and Salesforce/Klaviyo
-  re-sync, no profile edits (`0015_admin_customers.sql`); (4) integrations screen.
+  re-sync, no profile edits (`0015_admin_customers.sql`); (4) integrations screen: issue queue, retry and dismiss, reconcile and
+  backfill on demand through the outbox and Notify, outbox relay
+  (`0016_admin_integrations.sql`, which adds `integration_run`).

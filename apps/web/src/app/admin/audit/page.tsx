@@ -8,7 +8,8 @@ export const metadata: Metadata = { title: "Audit log" };
 
 const href = (a: AuditRow) =>
   a.entity === "order" ? `/admin/orders/${a.entityId}` : a.entity === "product" ? `/admin/products/${a.entityId}`
-  : a.entity === "customer" ? `/admin/customers/${a.entityId}` : a.entity === "discount" || a.entity === "segment" ? "/admin/marketing" : null;
+  : a.entity === "customer" ? `/admin/customers/${a.entityId}` : a.entity === "discount" || a.entity === "segment" ? "/admin/marketing"
+  : a.entity === "integration_issue" ? "/admin/integrations?status=resolved" : a.entity === "integration" ? "/admin/integrations" : null;
 
 async function Body() {
   const gate = await adminGate();

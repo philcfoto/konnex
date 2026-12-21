@@ -246,7 +246,10 @@ export class Api extends Construct {
 
     const authorizer = new HttpJwtAuthorizer('Cognito', auth.issuer, { jwtAudience: [auth.client.userPoolClientId] });
     const wire = (fn: KonnexFunction, routes: RouteSpec[]) => {
-      const integration = new HttpLambdaIntegration(`${fn.node.id}Integration`, fn);
+      // One invoke permission per function for the whole API, not one per
+      // route: CloudFormation deletes per-route permissions in parallel and
+      // Lambda rejects concurrent policy edits (409), which broke cdk destroy.
+      const integration = new HttpLambdaIntegration(`${fn.node.id}Integration`, fn, { scopePermissionToRoute: false });
       for (const r of routes) {
         this.httpApi.addRoutes({
           path: r.path,

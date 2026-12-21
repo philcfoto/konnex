@@ -40,7 +40,7 @@ prerender every product page, so the API (`npm run api`) must be up.
 | Payment confirmation | Stripe webhook or server-side PaymentIntent lookup, never the browser; one transaction writes payment, stock ledger, code redemption and `order.paid` to the outbox |
 | Welcome offer | Pop-up after 6 s or on exit intent (7-day suppression), email via Klaviyo double opt-in or SMS via Twilio Verify; unique single-use `KONNEX10-XXXX` code, first order only, 30 days |
 | Hero sign-up | "Latest offers" list, same path |
-| Analytics | GA4 ecommerce `dataLayer` (view_item_list, select_item, view_item, add_to_cart, remove_from_cart, view_cart, begin_checkout, add_shipping_info, add_payment_info, purchase); Consent Mode v2 defaults to denied before any tag; GTM loads only when `NEXT_PUBLIC_GTM_ID` is set; first-party copy to `product_event` after consent |
+| Analytics | GA4 ecommerce `dataLayer` (view_item_list, select_item, view_item, add_to_cart, remove_from_cart, view_cart, begin_checkout, add_shipping_info, add_payment_info, purchase); Consent Mode v2 defaults to denied before any tag; GTM loads only when `NEXT_PUBLIC_GTM_ID` is set; separate analytics and marketing consent; `sign_up` and `kx_identify` (Klaviyo/Meta only); `event_id` on every event; first-party copy to `product_event` after analytics consent. Container generated from `src/lib/gtm/container.ts` into `gtm/konnex-container.json` (`npm run gtm:export`), see docs/tag-management.md |
 | Architect view | Panel showing how each page renders, the integration modes and a live log of every API call and dataLayer push |
 
 ## Test cards (Stripe test mode or the simulator)
@@ -58,7 +58,7 @@ prerender every product page, so the API (`npm run api`) must be up.
 | Stripe | Simulated test cards, same confirmation path | Payment Element, PaymentIntents, webhook straight to the API at `/webhooks/stripe` (`stripe listen --forward-to localhost:4000/webhooks/stripe`). Secret keys live with the API; live keys are refused |
 | Klaviyo | Demo inbox in the pop-up confirms the sign-up | Client Subscriptions API with the public key; Klaviyo's webhook confirms via `/api/signup/confirm` with `x-konnex-webhook-secret` |
 | Twilio | Demo phone shows the one-time code (hashed in `signup`) | Verify for the code, Messaging sends the welcome code (trial: verified numbers only) |
-| GTM | Events stay in `window.dataLayer` (shown in the architect view) | Container fans out to GA4, Meta and TikTok under Consent Mode v2 |
+| GTM | Events stay in `window.dataLayer` (shown in the architect view) | Container fans out to GA4, Meta, TikTok and Klaviyo under Consent Mode v2, using the vendor IDs from `NEXT_PUBLIC_GA4_ID`, `_META_PIXEL_ID`, `_TIKTOK_PIXEL_ID`, `_KLAVIYO_PUBLIC_KEY` |
 
 ## Database changes
 

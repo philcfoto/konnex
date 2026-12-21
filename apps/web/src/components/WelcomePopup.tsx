@@ -1,7 +1,7 @@
 "use client";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { archLog, consent } from "@/lib/analytics";
+import { archLog, consent, identify, trackSignUp } from "@/lib/analytics";
 import { loadWelcome, saveWelcome, type WelcomeState } from "@/lib/welcome";
 import { useBasket } from "./Providers";
 
@@ -20,6 +20,8 @@ export async function signupApi(path: string, payload: unknown): Promise<ApiResu
 
 /** Records the result of a sign-up call in browser state and the architect log. */
 export function handleSignupResult(r: ApiResult, channel: "email" | "sms", contact: string, source: string): WelcomeState {
+  if (channel === "email" && r.status !== "error") identify(contact, source);
+  if (r.status === "active") trackSignUp(channel, source);
   if (r.status === "pending_email") {
     archLog({
       name: r.provider === "klaviyo" ? "POST a.klaviyo.com/client/subscriptions" : "klaviyo.subscribe (stub)",

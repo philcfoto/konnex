@@ -5,7 +5,7 @@ import { loadStripe } from "@stripe/stripe-js/pure";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { archLog, itemFromLine, sessionId, track } from "@/lib/analytics";
+import { archLog, identify, itemFromLine, sessionId, track } from "@/lib/analytics";
 import { money, pounds } from "@/lib/money";
 import { computeTotals, STANDARD_DELIVERY, NEXT_DAY_DELIVERY, FREE_DELIVERY_FROM } from "@/lib/pricing";
 import type { Shipping, Totals } from "@/lib/types";
@@ -210,6 +210,7 @@ export function CheckoutView() {
       detail: `Order ${data.orderNumber} created as pending_payment and stock reserved in one transaction${data.mode === "stripe" ? "; Stripe PaymentIntent created (test mode)" : ""}`,
       dests: [{ name: "PostgreSQL", server: true }, { name: "Stripe", server: true, blocked: data.mode !== "stripe" }],
     });
+    identify(get("email"), "checkout");
     track("add_shipping_info", { currency: "GBP", value: pounds(data.totals.net), shipping_tier: shipping === "next_day" ? "Next day" : "Standard", coupon: data.code ?? undefined, items: lines.map((l) => itemFromLine(l)) }, shipping);
     setCreated(data);
   }

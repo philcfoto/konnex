@@ -17,3 +17,4 @@ makes. Format: context, decision, consequences.
 | [0010](0010-crm-and-marketing-sync.md) | CRM and marketing sync: one customer id, thin events, Salesforce CDC back through EventBridge |
 | [0011](0011-admin-console.md) | Admin console at /admin, with its own VPC function and least-privilege database user |
 | [0011](0011-database-access-for-people.md) | People reach PostgreSQL through an Instance Connect Endpoint and a stop-when-idle bastion, as a read-only IAM login |
+| [0012](0012-tag-management-with-gtm.md) | Browser tags through one GTM container generated from code, IDs per stage, two consent purposes |

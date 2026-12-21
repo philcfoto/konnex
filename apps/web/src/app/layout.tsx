@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { consentBootstrap } from "@/lib/analytics";
+import { TAGS } from "@/lib/tags";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,24 +15,10 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { themeColor: "#1f4d3a", width: "device-width", initialScale: 1, viewportFit: "cover" };
 
-// Consent Mode v2 defaults, set before any tag can load. A returning
-// visitor's stored choice is re-applied straight away.
-const CONSENT_DEFAULTS = `
-window.dataLayer = window.dataLayer || [];
-function gtag(){dataLayer.push(arguments);}
-gtag('consent', 'default', {
-  ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied',
-  analytics_storage: 'denied', functionality_storage: 'granted', security_storage: 'granted',
-  wait_for_update: 500
-});
-gtag('set', 'ads_data_redaction', true);
-try {
-  var c = localStorage.getItem('kx-consent');
-  if (c === 'granted' || c === 'denied') {
-    gtag('consent', 'update', { ad_storage: c, ad_user_data: c, ad_personalization: c, analytics_storage: c });
-  }
-} catch (e) {}
-`;
+// Tag IDs, Consent Mode v2 defaults and a returning visitor's stored choice,
+// set before any tag can load (see consentBootstrap in lib/analytics.ts).
+// GTM itself loads only in the storefront chrome (ShopChrome).
+const CONSENT_DEFAULTS = consentBootstrap(TAGS);
 
 // The document shell only. The storefront's chrome lives in (shop)/layout.tsx
 // (ShopChrome) and the back office's in admin/layout.tsx, so neither loads

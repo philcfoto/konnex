@@ -55,4 +55,6 @@ if [ "$status" != None ]; then
   echo "The load failed and was rolled back." >&2
   exit 1
 fi
-echo "Done. The shop shows the new range within about five minutes."
+echo "Loaded. Now redeploy the storefront in Amplify: listings and search update within"
+echo "about five minutes, but category, brand and product pages keep the menu from the"
+echo "last build, so new categories and brands say \"Page not found\" until it is rebuilt."

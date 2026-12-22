@@ -8,7 +8,12 @@ import type { Category, Listing, ListingQuery, Nav, ProductDetailView } from "./
 // can refresh it. No call returns the whole catalogue: a listing is one page
 // of 48 products, so pages cost the same at 5,000 products as at 100.
 
-/** The category tree, brands and activities behind the menus. */
+/**
+ * The category tree, brands and activities behind the menus. On Amplify the
+ * prerendered part of /c, /b and /p pages is fixed until the next deploy, and
+ * it carries this result with it, so the tag does not refresh it there:
+ * redeploy the storefront after adding categories or brands.
+ */
 export async function getNav(): Promise<Nav> {
   "use cache";
   cacheLife("hours");

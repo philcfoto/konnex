@@ -1,5 +1,6 @@
 import "server-only";
 import { NextResponse } from "next/server";
+import { whileBusy } from "./retry";
 
 // The storefront's only way to its data (ADR 0008, ADR 0009). Locally this
 // is the API's dev server (npm run api, port 4000); in AWS it is API
@@ -18,8 +19,9 @@ export class ApiError extends Error {
 type Init = { method?: "GET" | "POST"; body?: unknown; headers?: Record<string, string>; token?: string; raw?: string };
 
 export async function api<T>(path: string, init: Init = {}): Promise<T> {
-  const res = await fetch(base() + path, {
-    method: init.method ?? (init.body !== undefined || init.raw !== undefined ? "POST" : "GET"),
+  const method = init.method ?? (init.body !== undefined || init.raw !== undefined ? "POST" : "GET");
+  const send = () => fetch(base() + path, {
+    method,
     headers: {
       "content-type": "application/json",
       ...(init.token ? { authorization: `Bearer ${init.token}` } : {}),
@@ -28,6 +30,8 @@ export async function api<T>(path: string, init: Init = {}): Promise<T> {
     body: init.raw ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
     signal: AbortSignal.timeout(20_000),
   });
+  // Only reads are repeated: a write could have gone through.
+  const res = method === "GET" ? await whileBusy(send) : await send();
   if (res.status === 204) return undefined as T;
   const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   if (!res.ok) throw new ApiError(res.status, data);

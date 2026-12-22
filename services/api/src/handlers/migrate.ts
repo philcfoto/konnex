@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { createGunzip } from "node:zlib";
-import pg from "pg";
+import { connectAsOwner } from "../migrate/connect";
 import { migrate } from "../migrate/runner";
 import { loadSeed } from "../migrate/seed";
 
@@ -23,21 +23,12 @@ const here = dirname(fileURLToPath(import.meta.url));
  * (scripts/aws-grow.sh) and leaves every existing row alone.
  */
 export const handler = async (event: MigrateEvent) => {
-  const client = new pg.Client({
-    host: event.admin.host,
-    port: event.admin.port,
-    user: event.admin.username,
-    password: event.admin.password,
-    database: event.admin.dbname,
-    ssl: { rejectUnauthorized: true },
-    statement_timeout: 600_000,
-  });
-  await client.connect();
+  const client = await connectAsOwner(event.admin);
   try {
     const dir = process.env.MIGRATIONS_DIR ?? join(here, "migrations");
     const result = await migrate(client, dir, {
       api: process.env.API_DB_USER ?? "konnex_api",
-      admin: process.env.ADMIN_DB_USER ?? "konnex_admin",
+      admin: process.env.ADMIN_DB_USER ?? "konnex_console",
     });
     if (event.action === "seed" || event.action === "grow") {
       const key = event.action === "grow" ? "seed/grow.sql.gz" : (process.env.SEED_KEY ?? "seed/seed.sql.gz");

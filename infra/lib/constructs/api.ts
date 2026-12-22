@@ -59,7 +59,7 @@ export interface ApiProps {
  * calls out.
  *
  * The admin console (ADR 0011) has its own function, admin-api, in the VPC,
- * logged in to PostgreSQL as a separate user (konnex_admin) with only the
+ * logged in to PostgreSQL as a separate user (konnex_console) with only the
  * write rights the console's actions need. All of its routes sit behind the
  * Cognito JWT authoriser and check the "admin" group in the function.
  */
@@ -137,7 +137,7 @@ export class Api extends Construct {
     });
     const adminApi = new KonnexFunction(this, 'AdminApi', {
       handler: 'admin-api',
-      description: 'Konnex admin API: back-office console (in the VPC, database user konnex_admin)',
+      description: 'Konnex admin API: back-office console (in the VPC, database user konnex_console)',
       vpc: inVpc,
       environment: { ...dbEnv, DB_USER: konnex.adminDbUser },
     });

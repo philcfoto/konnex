@@ -5,7 +5,7 @@ import type { Claims } from "../platform/http";
 import { relaySoon } from "../platform/outbox";
 
 // The back-office console's reads and writes (ADR 0011). Runs only in the
-// AdminApi function, logged in as konnex_admin (0013_admin.sql), which can
+// AdminApi function, logged in as konnex_console (0013_admin.sql), which can
 // read everything and write only what these functions need. Every write
 // records an admin_audit row and its outbox event in the same transaction.
 

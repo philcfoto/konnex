@@ -55,7 +55,7 @@ Only that email is put in the admin group, so any other email shows the
 ## Give someone admin access in AWS
 
 Nothing to configure: the AdminApi function, its routes and the
-`konnex_admin` database user are created on the next deploy. You only need
+`konnex_console` database user are created on the next deploy. You only need
 to put a Cognito user in the `admin` group.
 
 1. Open the storefront and sign up through **Account**, so the user exists
@@ -81,7 +81,7 @@ user to group**.
 - Every `/admin/*` API route needs a Cognito token (API Gateway's JWT
   authoriser) and membership of the `admin` group (checked in the function).
   A shopper's valid token gets a 403.
-- The AdminApi function logs in to PostgreSQL as `konnex_admin`, which can
+- The AdminApi function logs in to PostgreSQL as `konnex_console`, which can
   read everything but write only the columns the console's actions use. A
   test (`services/api/test/admin.test.ts`) runs the whole admin API as that
   role and checks it can't change customers, order totals or the audit log.

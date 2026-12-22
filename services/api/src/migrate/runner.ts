@@ -49,6 +49,9 @@ export async function migrate(client: Client, dir: string, logins: Logins = {}):
  */
 export async function ensureLoginRole(client: Client, role: string, memberOf: "konnex_app" | "konnex_admin_app"): Promise<"created" | "updated"> {
   if (!/^[a-z_][a-z0-9_]*$/.test(role)) throw new Error(`Bad role name ${role}`);
+  // rds_iam turns password login off, so it must never reach the owner this runs as.
+  const me = (await client.query<{ u: string }>(`SELECT session_user::text AS u`)).rows[0].u;
+  if (role === me) throw new Error(`${role} is the database owner; give the function a login of its own`);
   const has = (await client.query(`SELECT 1 FROM pg_roles WHERE rolname = $1`, [role])).rowCount;
   if (!has) await client.query(`CREATE ROLE ${role} LOGIN`);
   await client.query(`GRANT ${memberOf} TO ${role}`);

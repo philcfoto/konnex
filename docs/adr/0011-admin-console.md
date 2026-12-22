@@ -23,7 +23,7 @@ Salesforce and Klaviyo would drift.
   function in the VPC. Every route sits behind the JWT authoriser, and the
   router checks the `admin` group again in the function, so a shopper's valid
   token gets a 403.
-- **Database:** AdminApi logs in as `konnex_admin` (IAM authentication, no
+- **Database:** AdminApi logs in as `konnex_console` (IAM authentication, no
   password), a member of `konnex_admin_app`. That role reads everything
   `konnex_reporting` reads and writes only what the console's actions need,
   column by column (for example `UPDATE (status) ON orders`). Each new action
@@ -50,3 +50,10 @@ Salesforce and Klaviyo would drift.
   fields and Salesforce edits to them are overwritten by the next sync); (4) integrations screen: issue queue, retry and dismiss, reconcile and
   backfill on demand through the outbox and Notify, outbox relay
   (`0016_admin_integrations.sql`, which adds `integration_run`).
+
+**Correction, 22 December 2026.** The console's login was first called
+`konnex_admin`, which is also the database owner RDS creates. Granting it
+`rds_iam` switched the owner to token-only sign-in, so the next migration
+failed, and the console ran with the owner's rights. The console now logs in as
+`konnex_console`; the migration function undoes the grant and refuses to set up
+the owner as a function login.

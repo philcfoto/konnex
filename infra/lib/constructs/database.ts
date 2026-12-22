@@ -56,7 +56,7 @@ export class Database extends Construct {
       vpc: network.vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PRIVATE_ISOLATED },
       securityGroups: [network.database],
-      credentials: rds.Credentials.fromGeneratedSecret('konnex_admin'),
+      credentials: rds.Credentials.fromGeneratedSecret(konnex.masterDbUser),
       databaseName: 'konnex',
       allocatedStorage: 20,
       maxAllocatedStorage: 20,
@@ -104,6 +104,8 @@ export class Database extends Construct {
       copy: [{ from: 'db/migrations', to: 'migrations' }],
     });
     this.seedBucket.grantRead(migrate);
+    // Only used to recover when the owner's password is refused (migrate/connect.ts).
+    this.instance.grantConnect(migrate, konnex.masterDbUser);
 
     Validations.of(migrate).acknowledge({
       id: 'AwsSolutions-IAM5',
@@ -135,6 +137,6 @@ export class Database extends Construct {
       serviceToken: provider.serviceToken,
       properties: { migrations: migrationsHash() },
     });
-    run.node.addDependency(this.instance);
+    run.node.addDependency(this.instance, migrate);
   }
 }

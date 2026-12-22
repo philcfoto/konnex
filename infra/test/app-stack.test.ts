@@ -137,12 +137,14 @@ describe('functions: two zones (ADR 0009)', () => {
     }
   });
 
-  test('the admin API runs in the VPC and may log in to PostgreSQL as konnex_admin only (ADR 0011)', () => {
+  test('the admin API runs in the VPC and may log in to PostgreSQL as konnex_console only (ADR 0011)', () => {
     const fn = fnByDescription(dev, 'Konnex admin API');
     expect(fn.props.VpcConfig).toBeDefined();
-    expect((fn.props.Environment as { Variables: Record<string, string> }).Variables.DB_USER).toBe('konnex_admin');
+    expect((fn.props.Environment as { Variables: Record<string, string> }).Variables.DB_USER).toBe('konnex_console');
     const policy = policyFor(dev, fn.id);
-    expect(policy).toContain('/konnex_admin');
+    expect(policy).toContain('/konnex_console');
+    // The owner RDS creates must never be a function's login: rds_iam would lock its password out.
+    expect(policy).not.toContain('/konnex_admin');
     expect(policy).not.toContain('/konnex_api');
     expect(policy).not.toContain('ssm:GetParametersByPath');
     expect(policy).not.toContain('lambda:InvokeFunction');
